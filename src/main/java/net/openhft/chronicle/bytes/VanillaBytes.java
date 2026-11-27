@@ -593,7 +593,11 @@ public class VanillaBytes<U>
         // the below cast is safe as should only be called from net.openhft.chronicle.bytes.AbstractBytes.byteCheckSum(long, long)
         @Nullable final NativeBytesStore bytesStore = (NativeBytesStore) bytesStore();
         @Nullable final Memory memory = bytesStore.memory;
-        assert memory != null;
+        if (memory == null) {
+            // released: report it as such rather than an AssertionError (-ea) or NullPointerException (-da)
+            bytesStore.throwExceptionIfReleased();
+            throw new NullPointerException("bytesStore.memory");
+        }
         final long addr = bytesStore.addressForRead(start);
         int i = 0;
         final int len = end - start;
