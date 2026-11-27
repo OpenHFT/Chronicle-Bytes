@@ -89,6 +89,7 @@ enum BytesInternal {
     private static final String MALFORMED_INPUT_PARTIAL_CHARACTER_AT_END = "malformed input: partial character at end";
     private static final String MALFORMED_INPUT_AROUND_BYTE = "malformed input around byte ";
     private static final String WAS = " was ";
+    private static final String LONG_OVERFLOW = "Number is outside the range of a long";
     private static final String CAN_T_PARSE_FLEXIBLE_LONG_WITHOUT_PRECISION_LOSS = "Can't parse flexible long without precision loss: ";
     private static final byte[] MIN_VALUE_TEXT = ("" + Long.MIN_VALUE).getBytes(ISO_8859_1);
     private static final ScopedResourcePool<StringBuilder> STRING_BUILDER_SCOPED_RESOURCE_POOL = StringBuilderPool.createThreadLocal();
@@ -96,6 +97,7 @@ enum BytesInternal {
     private static final byte[] NAN_BYTES = NAN.getBytes(ISO_8859_1);
     private static final long MAX_VALUE_DIVIDE_5 = Long.MAX_VALUE / 5;
     private static final long MAX_VALUE_DIVIDE_10 = Long.MAX_VALUE / 10;
+    private static final long MIN_VALUE_DIVIDE_10 = Long.MIN_VALUE / 10;
     private static final ThreadLocal<DateCache> dateCacheTL = new ThreadLocal<>();
     public static final boolean REJECT_OVERLONG_UTF8 = Jvm.getBoolean("bytes.utf8.rejectOverlong");
     private static final int MAX_STRING_LEN = Jvm.getInteger("bytes.max-string-len", 128 * 1024);
@@ -3306,7 +3308,7 @@ enum BytesInternal {
         while (in.readRemaining() > 0) {
             b = in.rawReadByte();
             if ((b - ('0' + Integer.MIN_VALUE)) <= 9 + Integer.MIN_VALUE) {
-                num = num * 10 + b - '0';
+                num = appendNegativeDigit(num, b - '0');
                 digits = true;
             } else if (b == '-') {
                 negative = true;
@@ -3323,7 +3325,32 @@ enum BytesInternal {
             }
         }
         ((ByteStringParser) in).lastNumberHadDigits(digits);
-        return negative ? -num : num;
+        return applySign(num, negative);
+    }
+
+    /**
+     * Adds one decimal digit to a total accumulated as a non-positive number, as {@link Long#parseLong(String)} does,
+     * so that {@link Long#MIN_VALUE} can be represented.
+     *
+     * @throws ArithmeticException if the result would be below {@link Long#MIN_VALUE}
+     */
+    private static long appendNegativeDigit(long negativeTotal, int digit) {
+        if (negativeTotal < MIN_VALUE_DIVIDE_10 || (negativeTotal == MIN_VALUE_DIVIDE_10 && digit > 8))
+            throw new ArithmeticException(LONG_OVERFLOW);
+        return negativeTotal * 10 - digit;
+    }
+
+    /**
+     * Converts a total accumulated by {@link #appendNegativeDigit(long, int)} to its signed value.
+     *
+     * @throws ArithmeticException if the total is {@link Long#MIN_VALUE} and the number is not negative
+     */
+    private static long applySign(long negativeTotal, boolean negative) {
+        if (negative)
+            return negativeTotal;
+        if (negativeTotal == Long.MIN_VALUE)
+            throw new ArithmeticException(LONG_OVERFLOW);
+        return -negativeTotal;
     }
 
     private static long parseLongHexaDecimal(@NotNull StreamingDataInput in)
@@ -3332,11 +3359,11 @@ enum BytesInternal {
         while (in.readRemaining() > 0) {
             int b = in.readUnsignedByte();
             if ((b - ('0' + Integer.MIN_VALUE)) <= 9 + Integer.MIN_VALUE) {
-                num = (num << 4) + b - '0';
+                num = shiftInHexDigit(num, b - '0');
             } else if ((b - ('A' + Integer.MIN_VALUE)) < 6 + Integer.MIN_VALUE) {
-                num = (num << 4) + b - ('A' - 10);
+                num = shiftInHexDigit(num, b - ('A' - 10));
             } else if ((b - ('a' + Integer.MIN_VALUE)) < 6 + Integer.MIN_VALUE) {
-                num = (num << 4) + b - ('a' - 10);
+                num = shiftInHexDigit(num, b - ('a' - 10));
             } else if (b == ']' || b == '}') {
                 in.readSkip(-1);
                 break;
@@ -3350,6 +3377,17 @@ enum BytesInternal {
             }
         }
         return num;
+    }
+
+    /**
+     * Appends a hexadecimal digit. Up to sixteen significant digits are accepted, so 0xFFFFFFFFFFFFFFFF is -1.
+     *
+     * @throws ArithmeticException if a seventeenth significant digit would be lost
+     */
+    private static long shiftInHexDigit(long num, int digit) {
+        if ((num >>> 60) != 0)
+            throw new ArithmeticException(LONG_OVERFLOW);
+        return (num << 4) + digit;
     }
 
     static void consumeDecimals(@NotNull StreamingDataInput in)
@@ -3373,7 +3411,7 @@ enum BytesInternal {
         while (in.readRemaining() > 0) {
             int b = in.readUnsignedByte();
             if ((b - ('0' + Integer.MIN_VALUE)) <= 9 + Integer.MIN_VALUE) {
-                num = num * 10 + b - '0';
+                num = appendNegativeDigit(num, b - '0');
                 decimalPlaces++;
                 digits = true;
                 first = false;
@@ -3398,7 +3436,7 @@ enum BytesInternal {
         final ByteStringParser bsp = (ByteStringParser) in;
         bsp.lastDecimalPlaces(decimalPlaces);
         bsp.lastNumberHadDigits(digits);
-        return negative ? -num : num;
+        return applySign(num, negative);
     }
 
     public static long parseHexLong(@NotNull StreamingDataInput in)
