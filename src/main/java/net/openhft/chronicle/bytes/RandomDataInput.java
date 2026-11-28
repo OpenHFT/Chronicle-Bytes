@@ -136,7 +136,7 @@ public interface RandomDataInput extends RandomCommon {
      */
     default int readUnsignedInt24(@NonNegative long offset)
             throws BufferUnderflowException, ClosedIllegalStateException {
-        return readUnsignedShort(offset) | (readUnsignedByte(offset) << 16);
+        return readUnsignedShort(offset) | (readUnsignedByte(offset + 2) << 16);
     }
 
     /**

@@ -240,6 +240,10 @@ try (Bytes<Void> bytes = Bytes.allocateElasticDirect(16)) {
 }
 ----
 
+Unsigned 24-bit reads use the short at the requested position and the high byte two bytes later.
+`readUnsignedInt24(offset)` and the sequential `readUnsignedInt24()` decode the same three bytes.
+The absolute form leaves the read position unchanged; the sequential form advances it by three.
+
 === Strings
 
 Chronicle Bytes supports various string encodings and formats <<CB-FN-009>>.
