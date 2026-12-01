@@ -278,7 +278,8 @@ public interface StreamingDataOutput<S extends StreamingDataOutput<S>> extends S
 
     /**
      * Writes a subsequence of a CharSequence as an 8-bit string to the data stream. If the CharSequence is an
-     * instance of String, the method delegates to the write8bit(String, int, int).
+     * instance of String, the method delegates to {@link #write8bit(String, int, int)}.
+     * Each UTF-16 code unit above U+00FF is written as a question mark.
      *
      * @param text   The CharSequence to be written.
      * @param start  The index of the first char in the CharSequence to write.
@@ -298,14 +299,14 @@ public interface StreamingDataOutput<S extends StreamingDataOutput<S>> extends S
         writeStopBit(length);
         for (int i = 0; i < length; i++) {
             char c = text.charAt(i + start);
-            rawWriteByte((byte) Maths.toUInt8(c));
+            rawWriteByte((byte) (c <= 0xff ? c : '?'));
         }
         return (S) this;
     }
 
     /**
      * Writes a subsequence of a String as an 8-bit string to the data stream. This method is to be
-     * implemented by concrete subclasses.
+     * implemented by concrete subclasses. Each UTF-16 code unit above U+00FF is written as a question mark.
      *
      * @param text   The String to be written.
      * @param start  The index of the first char in the String to write.

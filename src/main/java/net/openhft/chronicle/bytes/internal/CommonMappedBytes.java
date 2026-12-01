@@ -264,8 +264,8 @@ public abstract class CommonMappedBytes extends MappedBytes {
         @SuppressWarnings({"unchecked", "rawtypes"})
         MappedBytesStore mbs = (MappedBytesStore) (BytesStore) bytesStore();
         Memory memory = mbs.memory;
-        if (Jvm.isJava9Plus()) {
-            byte[] bytes = extractBytes(s);
+        byte[] bytes = Jvm.isJava9Plus() && Jvm.maxDirectMemory() > 0 && getStringCoder(s) == 0 ? extractBytes(s) : null;
+        if (bytes != null && bytes.length == s.length()) {
             int i = 0;
             for (; i < length - 3; i += 4) {
                 int c0 = bytes[i + start] & 0xff;
@@ -283,28 +283,13 @@ public abstract class CommonMappedBytes extends MappedBytes {
                 byte c = bytes[i + start];
                 memory.writeByte(address++, c);
             }
-            writeSkip(length);
         } else {
-            char[] chars = extractChars(s);
-            int i = 0;
-            for (; i < length - 3; i += 4) {
-                int c0 = chars[i + start] & 0xff;
-                int c1 = chars[i + start + 1] & 0xff;
-                int c2 = chars[i + start + 2] & 0xff;
-                int c3 = chars[i + start + 3] & 0xff;
-                if (IS_LITTLE_ENDIAN) {
-                    memory.writeInt(address, (c3 << 24) | (c2 << 16) | (c1 << 8) | c0);
-                } else {
-                    memory.writeInt(address, (c0 << 24) | (c1 << 16) | (c2 << 8) | c3);
-                }
-                address += 4;
+            for (int i = 0; i < length; i++) {
+                char c = s.charAt(start + i);
+                memory.writeByte(address++, (byte) (c <= 0xff ? c : '?'));
             }
-            for (; i < length; i++) {
-                char c = chars[i + start];
-                memory.writeByte(address++, (byte) c);
-            }
-            writeSkip(length);
         }
+        writeSkip(length);
         return this;
     }
 

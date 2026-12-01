@@ -461,41 +461,11 @@ public class VanillaBytes<U>
     @NotNull
     private Bytes<U> append8bitNBSS(@NotNull String s)
             throws BufferOverflowException, ClosedIllegalStateException, ThreadingIllegalStateException {
-        int length = s.length();
-        long offset = writeOffsetPositionMoved(length); // can re-assign the byteStore if not large enough.
-        // only valid after the previous call
-        NativeBytesStore bytesStore = (NativeBytesStore) this.bytesStore;
-        final long address = bytesStore.address + bytesStore.translate(offset);
-        @Nullable final Memory memory = bytesStore.memory;
-
-        if (memory == null) {
-            bytesStore.throwExceptionIfReleased();
-            throw new NullPointerException("byteStore.memory is null.");
+        if (Jvm.isJava9Plus() && Jvm.maxDirectMemory() > 0 && StringUtils.getStringCoder(s) == JAVA9_STRING_CODER_LATIN) {
+            byte[] latin1 = StringUtils.extractBytes(s);
+            return write(latin1, 0, latin1.length);
         }
-
-        if (Jvm.isJava9Plus() && Jvm.maxDirectMemory() > 0) {
-            final byte[] chars = StringUtils.extractBytes(s);
-
-            int i;
-            for (i = 0; i < length; i++) {
-                memory.writeByte(address + i, chars[i]);
-            }
-        } else {
-            final char[] chars = StringUtils.extractChars(s);
-            int i;
-            for (i = 0; i < length - 3; i += 4) {
-                int c0 = chars[i] & 0xFF;
-                int c1 = chars[i + 1] & 0xFF;
-                int c2 = chars[i + 2] & 0xFF;
-                int c3 = chars[i + 3] & 0xFF;
-                memory.writeInt(address + i, c0 | (c1 << 8) | (c2 << 16) | (c3 << 24));
-            }
-            for (; i < length; i++) {
-                int c0 = chars[i];
-                memory.writeByte(address + i, (byte) c0);
-            }
-        }
-        return this;
+        return append8bit0(s);
     }
 
     @Override

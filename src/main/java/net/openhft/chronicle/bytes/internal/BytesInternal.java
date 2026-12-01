@@ -1392,6 +1392,16 @@ enum BytesInternal {
         return outOffset;
     }
 
+    static boolean isLatin1(String text, int start, int length) {
+        if (Jvm.isJava9Plus() && Jvm.maxDirectMemory() > 0 && StringUtils.getStringCoder(text) == JAVA9_STRING_CODER_LATIN)
+            return true;
+        for (int i = 0; i < length; i++) {
+            if (text.charAt(start + i) > 0xff)
+                return false;
+        }
+        return true;
+    }
+
     public static void append8bit(@NonNegative long offsetInRDO, RandomDataOutput bytes, @NotNull CharSequence str, @NonNegative int offset, @NonNegative int length)
             throws IllegalArgumentException, BufferOverflowException, BufferUnderflowException,
             IndexOutOfBoundsException, ClosedIllegalStateException, ArithmeticException {
@@ -1401,10 +1411,6 @@ enum BytesInternal {
             @NotNull VanillaBytes vb = (VanillaBytes) bytes;
             if (str instanceof RandomDataInput) {
                 vb.write(offsetInRDO, (RandomDataInput) str, offset, length);
-                return;
-            }
-            if (str instanceof String) {
-                vb.write(offsetInRDO, str, offset, length);
                 return;
             }
         }
