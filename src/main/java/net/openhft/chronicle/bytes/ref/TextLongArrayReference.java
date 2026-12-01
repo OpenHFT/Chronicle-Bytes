@@ -169,10 +169,26 @@ public class TextLongArrayReference extends AbstractReference implements Byteabl
         return this;
     }
 
+    /**
+     * Checks that {@code index} lies within {@code [0, getCapacity())} when this reference is bound.
+     * An unbound or closed reference is left to fail on the store access as before.
+     *
+     * @param index the element index to check
+     * @throws IndexOutOfBoundsException if the reference is bound and {@code index} is outside the array
+     */
+    private void checkIndex(long index) {
+        if (bytesStore != null) {
+            long capacity = getCapacity();
+            if (index < 0 || index >= capacity)
+                throw new IndexOutOfBoundsException("index " + index + " not in [0, " + capacity + ")");
+        }
+    }
+
     @Override
     public long getValueAt(@NonNegative long index)
             throws IllegalStateException {
         try {
+            checkIndex(index);
             return bytesStore.parseLong(VALUES + offset + index * VALUE_SIZE);
         } catch (NullPointerException e) {
             throwExceptionIfClosed();
@@ -184,6 +200,7 @@ public class TextLongArrayReference extends AbstractReference implements Byteabl
     public void setValueAt(@NonNegative long index, long value)
             throws IllegalStateException {
         try {
+            checkIndex(index);
             bytesStore.append(VALUES + offset + index * VALUE_SIZE, value, DIGITS);
         } catch (NullPointerException e) {
             throwExceptionIfClosed();

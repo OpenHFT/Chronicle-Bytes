@@ -9,7 +9,7 @@ import org.jetbrains.annotations.NotNull;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
-
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 public class TextLongArrayReferenceTest extends BytesTestCommon {
@@ -37,6 +37,7 @@ public class TextLongArrayReferenceTest extends BytesTestCommon {
             bytes.releaseLast();
         }
     }
+
     @Test
     public void setMaxUsedUpdatesUsedNotFirstValue() {
         Bytes<?> bytes = Bytes.allocateElasticOnHeap(256);
@@ -91,4 +92,29 @@ public class TextLongArrayReferenceTest extends BytesTestCommon {
             bytes.releaseLast();
         }
     }
+
+    @Test
+    public void indexOutsideCapacityIsRejected() {
+        Bytes<?> bytes = Bytes.allocateElasticOnHeap(256);
+        TextLongArrayReference.write(bytes, 3);
+        bytes.append("TAIL");
+        final String before = bytes.toString();
+        try (TextLongArrayReference array = new TextLongArrayReference()) {
+            array.bytesStore(bytes, 0, TextLongArrayReference.peakLength(bytes, 0));
+            array.setValueAt(2, 7);
+            assertEquals(7, array.getValueAt(2));
+            array.setValueAt(2, 0);
+
+            assertThrows(IndexOutOfBoundsException.class, () -> array.setValueAt(3, 7));
+            assertThrows(IndexOutOfBoundsException.class, () -> array.setValueAt(-1, 7));
+            assertThrows(IndexOutOfBoundsException.class, () -> array.getValueAt(3));
+            assertThrows(IndexOutOfBoundsException.class, () -> array.getValueAt(-1));
+            assertThrows(IndexOutOfBoundsException.class, () -> array.setOrderedValueAt(3, 7));
+            assertThrows(IndexOutOfBoundsException.class, () -> array.getVolatileValueAt(3));
+            assertEquals(before, bytes.toString());
+        } finally {
+            bytes.releaseLast();
+        }
+    }
+
 }
