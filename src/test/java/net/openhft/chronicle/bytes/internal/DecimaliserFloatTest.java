@@ -3,12 +3,14 @@
  */
 package net.openhft.chronicle.bytes.internal;
 
+import net.openhft.chronicle.bytes.Bytes;
 import net.openhft.chronicle.bytes.BytesTestCommon;
 import net.openhft.chronicle.bytes.render.*;
 import net.openhft.chronicle.core.Jvm;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 
@@ -114,15 +116,47 @@ class DecimaliserFloatTest extends BytesTestCommon {
     }
 
     @Test
+    void retainsExistingAccurateCompactSpelling() {
+        Bytes<?> bytes = Bytes.allocateElasticOnHeap();
+        try {
+            bytes.decimaliser(GeneralDecimaliser.GENERAL);
+            bytes.append(Float.intBitsToFloat(-963435501));
+            assertEquals("-18834.0371", bytes.toString());
+        } finally {
+            bytes.releaseLast();
+        }
+    }
+
+    @Test
+    void compactFloatTextReadsBackToTheSameBits() {
+        Bytes<?> bytes = Bytes.allocateElasticOnHeap();
+        try {
+            bytes.decimaliser(GeneralDecimaliser.GENERAL);
+            for (float value : new float[]{9.645061E-7f, -9.645061E-7f, 0.125f, 12345.5f}) {
+                bytes.clear();
+                bytes.append(value);
+                assertEquals(bytes.toString(), Float.floatToRawIntBits(value),
+                        Float.floatToRawIntBits(Float.parseFloat(bytes.toString())));
+            }
+        } finally {
+            bytes.releaseLast();
+        }
+    }
+
+    @Test
     void toFloatLiteAndBigDecimal() {
         IntStream.range(0, 100_000)
                 .parallel()
                 .forEach(x -> {
                     long f = 1;
                     for (int i = 0; i <= 18; i++) {
-                        // simple decimal is ok
                         float d = (float) x / f;
-                        assertTrue(SimpleDecimaliser.SIMPLE.toDecimal(d, CHECK_OK));
+                        DecimalAppender check = (negative, mantissa, exponent) ->
+                                assertEquals(d, BigDecimal.valueOf(negative ? -mantissa : mantissa, exponent).floatValue(), 0.0f);
+                        if (!SimpleDecimaliser.SIMPLE.toDecimal(d, check)) {
+                            // Rounded division can produce a float that needs more than 18 decimal places.
+                            assertTrue(GeneralDecimaliser.GENERAL.toDecimal(d, check));
+                        }
 
                         // probably requires more precision
                         int l = Float.floatToRawIntBits(d);
