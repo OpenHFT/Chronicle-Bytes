@@ -656,7 +656,7 @@ enum BytesInternal {
             throws UTFDataFormatRuntimeException, BufferUnderflowException, IndexOutOfBoundsException, ClosedIllegalStateException {
         throwExceptionIfReleased(input);
         throwExceptionIfReleased(other);
-        if (offset + utfLen > input.realCapacity())
+        if (offset < 0 || utfLen < 0 || offset > input.realCapacity() || utfLen > input.realCapacity() - offset)
             throw new BufferUnderflowException();
         int i = 0;
         while (i < utfLen && i < other.length()) {
@@ -668,7 +668,7 @@ enum BytesInternal {
             i++;
         }
         if (i < utfLen && i < other.length())
-            return compareUtf82(input, offset + i, i, utfLen, other);
+            return compareUtf82(input, offset + i, i, utfLen - i, other);
         return utfLen == other.length();
     }
 
@@ -712,7 +712,7 @@ enum BytesInternal {
 
                 case 14: {
                     /* 1110 xxxx 10xx xxxx 10xx xxxx */
-                    if (offset + 2 > limit)
+                    if (limit - offset < 2)
                         throw new UTFDataFormatRuntimeException(
                                 MALFORMED_INPUT_PARTIAL_CHARACTER_AT_END);
                     int char2 = input.readUnsignedByte(offset++);
@@ -729,9 +729,24 @@ enum BytesInternal {
                         return false;
                     break;
                 }
-                // TODO add code point of characters > 0xFFFF support.
+                case 15: {
+                    /* 1111 0xxx 10xx xxxx 10xx xxxx 10xx xxxx */
+                    if (limit - offset < 3)
+                        throw new UTFDataFormatRuntimeException(
+                                MALFORMED_INPUT_PARTIAL_CHARACTER_AT_END);
+                    int cp = decodeUtf8Supplementary(c, input.readUnsignedByte(offset), input.readUnsignedByte(offset + 1), input.readUnsignedByte(offset + 2));
+                    if (cp < 0)
+                        throw newUTFDataFormatRuntimeException(offset - limit + utfLen - 1, "");
+                    offset += 3;
+                    if (charI + 1 >= other.length()
+                            || other.charAt(charI) != Character.highSurrogate(cp)
+                            || other.charAt(charI + 1) != Character.lowSurrogate(cp))
+                        return false;
+                    charI++;
+                    break;
+                }
                 default:
-                    /* 10xx xxxx, 1111 xxxx */
+                    /* 10xx xxxx, 1111 1xxx */
                     throw newUTFDataFormatRuntimeException(offset - limit + utfLen, "");
             }
             charI++;
@@ -1070,9 +1085,23 @@ enum BytesInternal {
                     appendable.append((char) c3);
                     break;
                 }
-                // TODO add code point of characters > 0xFFFF support.
+                case 15: {
+                    /* 1111 0xxx 10xx xxxx 10xx xxxx 10xx xxxx: one supplementary character, two Java chars */
+                    count += utf ? 4 : 2;
+                    if (count > length)
+                        throw new UTFDataFormatRuntimeException(
+                                MALFORMED_INPUT_PARTIAL_CHARACTER_AT_END);
+                    int char2 = bytes.readUnsignedByte();
+                    int char3 = bytes.readUnsignedByte();
+                    int char4 = bytes.readUnsignedByte();
+                    int cp = decodeUtf8Supplementary(c, char2, char3, char4);
+                    if (cp < 0)
+                        throw newUTFDataFormatRuntimeException(count - 1L, WAS + char2 + " " + char3 + " " + char4);
+                    appendable.append(Character.highSurrogate(cp)).append(Character.lowSurrogate(cp));
+                    break;
+                }
                 default:
-                    /* 10xx xxxx, 1111 xxxx */
+                    /* 10xx xxxx, 1111 1xxx */
                     throw newUTFDataFormatRuntimeException(count, "");
             }
         }
@@ -1115,7 +1144,7 @@ enum BytesInternal {
 
                 case 14: {
                     /* 1110 xxxx 10xx xxxx 10xx xxxx */
-                    if (offset + 2 > limit)
+                    if (limit - offset < 2)
                         throw new UTFDataFormatRuntimeException(
                                 MALFORMED_INPUT_PARTIAL_CHARACTER_AT_END);
                     int char2 = input.readUnsignedByte(offset++);
@@ -1129,9 +1158,22 @@ enum BytesInternal {
                     appendable.append((char) c3);
                     break;
                 }
-                // TODO add code point of characters > 0xFFFF support.
+                case 15: {
+                    /* 1111 0xxx 10xx xxxx 10xx xxxx 10xx xxxx: one supplementary character, two Java chars */
+                    if (limit - offset < 3)
+                        throw new UTFDataFormatRuntimeException(
+                                MALFORMED_INPUT_PARTIAL_CHARACTER_AT_END);
+                    int char2 = input.readUnsignedByte(offset++);
+                    int char3 = input.readUnsignedByte(offset++);
+                    int char4 = input.readUnsignedByte(offset++);
+                    int cp = decodeUtf8Supplementary(c, char2, char3, char4);
+                    if (cp < 0)
+                        throw newUTFDataFormatRuntimeException(offset - limit + utflen - 1, WAS + char2 + " " + char3 + " " + char4);
+                    appendable.append(Character.highSurrogate(cp)).append(Character.lowSurrogate(cp));
+                    break;
+                }
                 default:
-                    /* 10xx xxxx, 1111 xxxx */
+                    /* 10xx xxxx, 1111 1xxx */
                     throw newUTFDataFormatRuntimeException(offset - limit + utflen, "");
             }
         }
@@ -1389,6 +1431,21 @@ enum BytesInternal {
             out.writeByte(offset++, (byte) (0x80 | (c & 0x3F)));
         }
         return offset;
+    }
+
+    /**
+     * Decodes a four-byte UTF-8 sequence led by {@code c}.
+     *
+     * @return the supplementary code point, or -1 when the bytes are not a well-formed four-byte sequence: a lead byte
+     * above 0xF4, a byte that is not a continuation byte (including -1 at the end of input), an overlong form, or a
+     * value above U+10FFFF
+     */
+    public static int decodeUtf8Supplementary(int c, int char2, int char3, int char4) {
+        if (c < 0xF0 || c > 0xF4
+                || (char2 & 0xC0) != 0x80 || (char3 & 0xC0) != 0x80 || (char4 & 0xC0) != 0x80)
+            return -1;
+        int cp = ((c & 0x07) << 18) | ((char2 & 0x3F) << 12) | ((char3 & 0x3F) << 6) | (char4 & 0x3F);
+        return cp >= Character.MIN_SUPPLEMENTARY_CODE_POINT && cp <= Character.MAX_CODE_POINT ? cp : -1;
     }
 
     public static void writeStopBitNeg1(@NotNull StreamingDataOutput out) {
@@ -2590,8 +2647,22 @@ enum BytesInternal {
                     break;
                 }
 
+                case 15: {
+                    /* 1111 0xxx 10xx xxxx 10xx xxxx 10xx xxxx */
+                    int char2 = bytes.readUnsignedByte();
+                    int char3 = bytes.readUnsignedByte();
+                    int char4 = bytes.readUnsignedByte();
+                    int cp = decodeUtf8Supplementary(c, char2, char3, char4);
+                    if (cp < 0)
+                        throw newUTFDataFormatException(-1, "");
+                    if (tester.isStopChar(cp))
+                        return;
+                    appendable.append(Character.highSurrogate(cp)).append(Character.lowSurrogate(cp));
+                    break;
+                }
+
                 default:
-                    /* 10xx xxxx, 1111 xxxx */
+                    /* 10xx xxxx, 1111 1xxx */
                     throw newUTFDataFormatException(-1, "");
             }
         }
@@ -2685,8 +2756,23 @@ enum BytesInternal {
                     break;
                 }
 
+                case 15: {
+                    /* 1111 0xxx 10xx xxxx 10xx xxxx 10xx xxxx, as in readUtf8_SB2 */
+                    int char2 = bytes.readUnsignedByte();
+                    int char3 = bytes.readUnsignedByte();
+                    int char4 = bytes.readUnsignedByte();
+                    int cp = decodeUtf8Supplementary(c, char2, char3, char4);
+                    if (cp < 0)
+                        throw new UTFDataFormatException(
+                                MALFORMED_INPUT_AROUND_BYTE);
+                    if (tester.isStopChar(cp))
+                        return;
+                    appendable.append(Character.highSurrogate(cp)).append(Character.lowSurrogate(cp));
+                    break;
+                }
+
                 default:
-                    /* 10xx xxxx, 1111 xxxx */
+                    /* 10xx xxxx, 1111 1xxx */
                     throw new UTFDataFormatException(
                             MALFORMED_INPUT_AROUND_BYTE);
             }

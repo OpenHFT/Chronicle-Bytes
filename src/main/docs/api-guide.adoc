@@ -264,6 +264,10 @@ try (Bytes<Void> bytes = Bytes.allocateElasticDirect()) {
 }
 ----
 
+Length-prefixed UTF-8 reads accept the standard four-byte form of a supplementary character.
+The decoded Java text contains its two UTF-16 code units.
+When parsing UTF-8 up to a delimiter, the stop tester receives the complete code point.
+
 === Bulk Operations (byte[], ByteBuffer, Bytes)
 
 Efficiently transfer blocks of data.

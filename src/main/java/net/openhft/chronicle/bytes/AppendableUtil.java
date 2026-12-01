@@ -239,6 +239,20 @@ public enum AppendableUtil {
                     break;
                 }
 
+                // A 4-byte UTF-8 character (1111 0xxx 10xx xxxx 10xx xxxx 10xx xxxx) is a surrogate pair.
+                case 15: {
+                    int char2 = bytes.readUnsignedByte();
+                    int char3 = bytes.readUnsignedByte();
+                    int char4 = bytes.readUnsignedByte();
+                    int cp = BytesInternal.decodeUtf8Supplementary(c, char2, char3, char4);
+                    if (cp < 0)
+                        throw newUTFDataFormatException(c);
+                    if (tester.isStopChar(cp, bytes.peekUnsignedByte()))
+                        return;
+                    appendable.append(Character.highSurrogate(cp)).append(Character.lowSurrogate(cp));
+                    break;
+                }
+
                 default:
                     // If the character does not match any valid UTF-8 pattern, throw an exception.
                     /* 10xx xxxx, 1111 xxxx */
