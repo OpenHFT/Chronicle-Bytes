@@ -308,6 +308,9 @@ public abstract class AbstractBytes<U>
      * Appends the string representation of the given double value to the bytes.
      * First, it tries to convert the double value using the Decimalizer instance. If that fails,
      * it falls back to converting the double to a String and appending it.
+     * The default decimaliser rounds very small magnitudes to 18 decimal places. For example,
+     * {@link Double#MIN_VALUE} rounds to zero. Select {@link net.openhft.chronicle.bytes.render.GeneralDecimaliser#GENERAL}
+     * on this buffer to preserve that value in a text round trip.
      *
      * @param d the double value to append.
      * @return this Bytes instance.

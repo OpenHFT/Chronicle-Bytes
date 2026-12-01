@@ -3,6 +3,7 @@
  */
 package net.openhft.chronicle.bytes.internal;
 
+import net.openhft.chronicle.bytes.Bytes;
 import net.openhft.chronicle.bytes.BytesTestCommon;
 import net.openhft.chronicle.bytes.render.*;
 import net.openhft.chronicle.core.Jvm;
@@ -56,6 +57,24 @@ class DecimaliserDoubleTest extends BytesTestCommon {
     @BeforeEach
     void hasDirect() {
         assumeFalse(Jvm.maxDirectMemory() == 0);
+    }
+
+    @Test
+    void tinyNumberGuideMatchesDefaultAndGeneralRendering() {
+        Bytes<?> bytes = Bytes.allocateElasticOnHeap();
+        try {
+            assertSame(StandardDecimaliser.STANDARD, bytes.decimaliser());
+            for (double input : new double[]{Double.MIN_VALUE, -Double.MIN_VALUE, 5e-19, -5e-19}) {
+                bytes.clear().decimaliser(StandardDecimaliser.STANDARD).append(input);
+                double magnitude = Math.abs(Double.parseDouble(bytes.toString()));
+                assertEquals(Math.abs(input) == Double.MIN_VALUE ? 0.0 : 1e-18, magnitude, 0.0);
+                bytes.clear().decimaliser(GeneralDecimaliser.GENERAL).append(input);
+                assertEquals(Double.doubleToRawLongBits(input),
+                        Double.doubleToRawLongBits(Double.parseDouble(bytes.toString())));
+            }
+        } finally {
+            bytes.releaseLast();
+        }
     }
 
     @Test

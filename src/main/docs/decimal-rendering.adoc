@@ -20,7 +20,9 @@ textual form suitable for Chronicle's wire formats.
 * `GeneralDecimaliser` tries the simple approach first and falls back to
   `UsesBigDecimal` when necessary.
 * `StandardDecimaliser` is the default for most use cases. It attempts a
-  precision of `18` decimal places and then falls back to `UsesBigDecimal`.
+  precision of `18` decimal places. For example, `Bytes.append(Double.MIN_VALUE)`
+  rounds the magnitude to zero, and `Bytes.append(5e-19)` rounds to `1e-18`.
+  Select `GeneralDecimaliser.GENERAL` on the buffer if these tiny doubles must round-trip.
 
 == Example Usage
 
@@ -29,12 +31,13 @@ The following snippet converts a value to text using a `Bytes` buffer:
 [source,java]
 ----
 Bytes<?> bytes = Bytes.allocateElasticOnHeap();
-Decimaliser d = StandardDecimaliser.STANDARD;
-boolean ok = d.toDecimal(1.2345, (neg, m, e) -> bytes.append(neg ? '-' : '')
-        .append(m)
-        .append('e')
-        .append(-e));
-System.out.println(bytes.toString());
+try {
+    bytes.decimaliser(GeneralDecimaliser.GENERAL);
+    bytes.append(Double.MIN_VALUE);
+    double recovered = Double.parseDouble(bytes.toString()); // Double.MIN_VALUE
+} finally {
+    bytes.releaseLast();
+}
 ----
 
 See the <<chronicle-wire-integration-guide,Wire Integration>> guide for details on using
