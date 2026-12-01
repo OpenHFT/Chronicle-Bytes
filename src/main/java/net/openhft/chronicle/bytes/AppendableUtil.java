@@ -249,7 +249,7 @@ public enum AppendableUtil {
                         throw newUTFDataFormatException(c);
                     if (tester.isStopChar(cp, bytes.peekUnsignedByte()))
                         return;
-                    appendable.append(Character.highSurrogate(cp)).append(Character.lowSurrogate(cp));
+                    BytesInternal.appendSupplementary(appendable, cp);
                     break;
                 }
 

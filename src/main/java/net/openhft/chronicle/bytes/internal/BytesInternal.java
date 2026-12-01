@@ -1097,7 +1097,7 @@ enum BytesInternal {
                     int cp = decodeUtf8Supplementary(c, char2, char3, char4);
                     if (cp < 0)
                         throw newUTFDataFormatRuntimeException(count - 1L, WAS + char2 + " " + char3 + " " + char4);
-                    appendable.append(Character.highSurrogate(cp)).append(Character.lowSurrogate(cp));
+                    appendSupplementary(appendable, cp);
                     break;
                 }
                 default:
@@ -1169,7 +1169,7 @@ enum BytesInternal {
                     int cp = decodeUtf8Supplementary(c, char2, char3, char4);
                     if (cp < 0)
                         throw newUTFDataFormatRuntimeException(offset - limit + utflen - 1, WAS + char2 + " " + char3 + " " + char4);
-                    appendable.append(Character.highSurrogate(cp)).append(Character.lowSurrogate(cp));
+                    appendSupplementary(appendable, cp);
                     break;
                 }
                 default:
@@ -1450,6 +1450,17 @@ enum BytesInternal {
 
     public static void writeStopBitNeg1(@NotNull StreamingDataOutput out) {
         out.writeUnsignedShort(NEG_ONE);
+    }
+
+    /**
+     * Appends a validated supplementary code point to a byte or character destination.
+     */
+    public static void appendSupplementary(Appendable out, int codePoint) throws IOException {
+        if (out instanceof Bytes) {
+            ((Bytes<?>) out).appendUtf8(codePoint);
+        } else {
+            out.append(Character.highSurrogate(codePoint)).append(Character.lowSurrogate(codePoint));
+        }
     }
 
     /**
@@ -2657,7 +2668,7 @@ enum BytesInternal {
                         throw newUTFDataFormatException(-1, "");
                     if (tester.isStopChar(cp))
                         return;
-                    appendable.append(Character.highSurrogate(cp)).append(Character.lowSurrogate(cp));
+                    appendable.appendCodePoint(cp);
                     break;
                 }
 
@@ -2767,7 +2778,7 @@ enum BytesInternal {
                                 MALFORMED_INPUT_AROUND_BYTE);
                     if (tester.isStopChar(cp))
                         return;
-                    appendable.append(Character.highSurrogate(cp)).append(Character.lowSurrogate(cp));
+                    appendSupplementary(appendable, cp);
                     break;
                 }
 

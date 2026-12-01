@@ -41,6 +41,7 @@ public class Utf8SupplementaryReadTest {
                 try {
                     bytes.readPosition(start);
                     assertTrue(bytes.readUtf8(destination));
+                    assertArrayEquals(utf8, destination.toByteArray());
                     assertEquals(text, destination.toUtf8String());
                     assertEquals(end, bytes.readPosition());
                 } finally {
