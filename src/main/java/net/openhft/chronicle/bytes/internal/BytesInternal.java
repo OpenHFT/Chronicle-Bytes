@@ -2068,8 +2068,9 @@ enum BytesInternal {
         int endIndex;
         if (num < 0) {
             if (num == Long.MIN_VALUE) {
+                out.rawWriteByte((byte) '-');
                 numberBuffer = MIN_VALUE_TEXT;
-                endIndex = MIN_VALUE_TEXT.length;
+                endIndex = 1; // The first byte already supplied the minus sign.
             } else {
                 out.rawWriteByte((byte) '-');
                 num = -num;
