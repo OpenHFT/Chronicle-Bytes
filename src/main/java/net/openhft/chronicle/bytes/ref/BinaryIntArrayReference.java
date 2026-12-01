@@ -214,7 +214,7 @@ public class BinaryIntArrayReference extends AbstractReference implements Byteab
             throws IllegalStateException, BufferUnderflowException {
         throwExceptionIfClosed();
 
-        return bytesStore.readVolatileInt(offset + USED);
+        return bytesStore.readVolatileLong(offset + USED);
     }
 
     /**

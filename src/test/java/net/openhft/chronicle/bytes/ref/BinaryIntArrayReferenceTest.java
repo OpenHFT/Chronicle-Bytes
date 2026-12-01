@@ -6,12 +6,15 @@ package net.openhft.chronicle.bytes.ref;
 import net.openhft.chronicle.bytes.Bytes;
 import net.openhft.chronicle.bytes.BytesMarshallable;
 import net.openhft.chronicle.bytes.BytesTestCommon;
+import net.openhft.chronicle.bytes.BytesStore;
 import net.openhft.chronicle.bytes.NativeBytes;
 import net.openhft.chronicle.core.Jvm;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assume.assumeFalse;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 public class BinaryIntArrayReferenceTest extends BytesTestCommon {
     @Test
@@ -30,6 +33,25 @@ public class BinaryIntArrayReferenceTest extends BytesTestCommon {
             assertEquals(12345, bytes.readLong(0));
         } finally {
             bytes.releaseLast();
+        }
+    }
+
+    @Test
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    public void usedHeaderReadsTheFullLong() {
+        long capacity = (1L << 32) + 17;
+        long used = capacity - 1;
+        long length = 16 + capacity * Integer.BYTES;
+        BytesStore store = mock(BytesStore.class);
+        when(store.bytesStore()).thenReturn(store);
+        when(store.capacity()).thenReturn(length);
+        when(store.readLong(0)).thenReturn(capacity);
+        when(store.readVolatileLong(8)).thenReturn(used);
+        when(store.readVolatileInt(8)).thenReturn((int) used);
+        try (BinaryIntArrayReference array = new BinaryIntArrayReference()) {
+            array.bytesStore(store, 0, length);
+            assertEquals(capacity, array.getCapacity());
+            assertEquals(used, array.getUsed());
         }
     }
 
