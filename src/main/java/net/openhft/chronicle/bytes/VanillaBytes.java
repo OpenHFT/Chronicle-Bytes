@@ -91,31 +91,12 @@ public class VanillaBytes<U>
     }
 
     @Java9
-    private static boolean isEqual0(byte[] bytes, byte coder, @NotNull NativeBytesStore bs, long address) {
-
+    private static boolean isEqual0(byte[] bytes, @NotNull NativeBytesStore bs, long address) {
         @Nullable Memory memory = bs.memory;
-
-        if (coder == 0) {
-            int i = 0;
-            for (; i < bytes.length; i++) {
-                byte b = memory.readByte(address + i);
-                char c = (char) (bytes[i] & 0xFF);
-                if (b != c) {
-                    return false;
-                }
-            }
-        } else {
-            int i = 0;
-            for (; i < bytes.length; i++) {
-                byte b = memory.readByte(address + i);
-                char c = (char) (((bytes[i + 1] & 0xFF) << 8) | (bytes[i] & 0xFF));
-
-                if (b != c) {
-                    return false;
-                }
-            }
+        for (int i = 0; i < bytes.length; i++) {
+            if (memory.readByte(address + i) != bytes[i])
+                return false;
         }
-
         return true;
     }
 
@@ -152,20 +133,10 @@ public class VanillaBytes<U>
     }
 
     @Java9
-    private static boolean isEqual1(byte[] bytes, byte coder, @NotNull BytesStore<?, ?> bytesStore, @NonNegative long readPosition)
+    private static boolean isEqual1(byte[] bytes, @NotNull BytesStore<?, ?> bytesStore, @NonNegative long readPosition)
             throws BufferUnderflowException {
         for (int i = 0; i < bytes.length; i++) {
-            int b = bytesStore.readByte(readPosition + i) & 0xFF;
-            char c;
-
-            if (coder == 0) {
-                c = (char) (bytes[i] & 0xFF);
-            } else {
-                c = (char) (((bytes[i + 1] & 0xFF) << 8) | (bytes[i] & 0xFF));
-                i++;
-            }
-
-            if (b != c)
+            if (bytesStore.readByte(readPosition + i) != bytes[i])
                 return false;
         }
         return true;
@@ -236,15 +207,16 @@ public class VanillaBytes<U>
         long realLength = realReadRemaining();
 
         if (Jvm.isJava9Plus() && Jvm.maxDirectMemory() > 0) {
+            if (StringUtils.getStringCoder(other) != JAVA9_STRING_CODER_LATIN)
+                return StringUtils.isEqual(this, other);
             byte[] bytes = StringUtils.extractBytes(other);
-            byte coder = StringUtils.getStringCoder(other);
             if (bytesStore instanceof NativeBytesStore && realLength == readRemaining()) {
                 @NotNull NativeBytesStore bs = (NativeBytesStore) this.bytesStore;
                 long address = bs.addressForRead(readPosition);
-                return isEqual0(bytes, coder, bs, address);
+                return isEqual0(bytes, bs, address);
 
             } else {
-                return isEqual1(bytes, coder, bytesStore, readPosition);
+                return isEqual1(bytes, bytesStore, readPosition);
             }
         } else {
             char[] chars = StringUtils.extractChars(other);
