@@ -166,22 +166,34 @@ public interface StreamingDataOutput<S extends StreamingDataOutput<S>> extends S
     /**
      * Writes a double value to the data stream with a stop-bit encoded decimal. The encoding used
      * aims to efficiently store values with a small number of significant digits.
+     * <p>
+     * Whole numbers are encoded exactly up to a magnitude of {@code Long.MAX_VALUE / 10}
+     * (about 9.22e17); larger magnitudes, NaN and infinities cannot be encoded and are rejected
+     * before anything is written.
      *
      * @param d The double value to be written to the data stream.
      * @return The current StreamingDataOutput instance.
+     * @throws IllegalArgumentException       If {@code d} is NaN, infinite or a whole number whose magnitude
+     *                                        exceeds {@code Long.MAX_VALUE / 10}.
      * @throws BufferOverflowException        If there is insufficient space in the buffer.
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way
      */
     @NotNull
     default S writeStopBitDecimal(double d)
-            throws BufferOverflowException, ClosedIllegalStateException {
+            throws BufferOverflowException, ClosedIllegalStateException, IllegalArgumentException {
         boolean negative = d < 0;
         double ad = Math.abs(d);
+        // NaN, infinities and every magnitude >= 2^63 fail this; doubles >= 2^52 are always whole numbers
+        if (!(ad < 0x1p63))
+            throw new IllegalArgumentException("Cannot write " + d + " as a stop bit decimal");
         long value;
         int scale = 0;
         if ((long) ad == ad) {
-            value = (long) ad * 10;
+            long whole = (long) ad;
+            if (whole > Long.MAX_VALUE / 10)
+                throw new IllegalArgumentException("Cannot write " + d + " as a stop bit decimal, magnitude exceeds " + Long.MAX_VALUE / 10);
+            value = whole * 10;
 
         } else {
             double factor = 1;

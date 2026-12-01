@@ -286,7 +286,8 @@ public interface StreamingDataInput<S extends StreamingDataInput<S>> extends Str
     default double readStopBitDecimal()
             throws ClosedIllegalStateException, BufferUnderflowException {
         long value = readStopBit();
-        int scale = (int) (Math.abs(value) % 10);
+        // value % 10 is in -9..9, so this cannot overflow even for Long.MIN_VALUE
+        int scale = (int) Math.abs(value % 10);
         value /= 10;
         return (double) value / Maths.tens(scale);
     }
@@ -1070,12 +1071,13 @@ public interface StreamingDataInput<S extends StreamingDataInput<S>> extends Str
     boolean lenient();
 
     /**
-     * Creates and returns a new BigDecimal representing the contents of this Bytes object.
-     * <p>
-     * If this Byte object is empty, an object equal to {@link BigDecimal#ZERO} is returned.
+     * Reads the unscaled integer and signed scale written by
+     * {@link StreamingDataOutput#writeBigDecimal(BigDecimal)}. Negative scales represent
+     * positive powers of ten, as in {@code new BigDecimal("1E+3")}.
      *
      * @return a new BigDecimal
-     * @throws ArithmeticException            If the content of this Bytes object could not be successfully converted
+     * @throws ArithmeticException            If the content of this Bytes object could not be successfully converted,
+     *                                        including a stored scale outside the {@code int} range
      * @throws BufferUnderflowException       If the content of this Bytes object is insufficient to be successfully converted
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way
@@ -1084,7 +1086,8 @@ public interface StreamingDataInput<S extends StreamingDataInput<S>> extends Str
     default BigDecimal readBigDecimal()
             throws ArithmeticException, BufferUnderflowException, IllegalStateException, ClosedIllegalStateException {
         throwExceptionIfReleased(this);
-        return new BigDecimal(readBigInteger(), Maths.toUInt31(readStopBit()));
+        // the scale is written as a signed int; negative scales are valid
+        return new BigDecimal(readBigInteger(), Maths.toInt32(readStopBit()));
     }
 
     /**
