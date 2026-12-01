@@ -2059,6 +2059,8 @@ enum BytesInternal {
 
     public static void appendDecimal(@NotNull ByteStringAppender out, long num, int decimalPlaces)
             throws BufferOverflowException, ClosedIllegalStateException, ArithmeticException, IllegalArgumentException, ThreadingIllegalStateException {
+        if (decimalPlaces < 0)
+            throw new IllegalArgumentException("Negative decimal places: " + decimalPlaces);
         if (decimalPlaces == 0) {
             appendBase10(out, num);
             return;

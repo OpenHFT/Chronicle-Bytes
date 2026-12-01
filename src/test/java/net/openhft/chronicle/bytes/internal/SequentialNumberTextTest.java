@@ -3,12 +3,16 @@
  */
 package net.openhft.chronicle.bytes.internal;
 
+import net.openhft.chronicle.bytes.ByteStringAppender;
 import net.openhft.chronicle.bytes.Bytes;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 class SequentialNumberTextTest {
 
@@ -41,5 +45,12 @@ class SequentialNumberTextTest {
         } finally {
             text.releaseLast();
         }
+    }
+
+    @Test
+    void negativeIntegralScaleIsRejectedBeforeOutput() {
+        ByteStringAppender<?> output = mock(ByteStringAppender.class);
+        assertThrows(IllegalArgumentException.class, () -> BytesInternal.appendDecimal(output, -12, -1));
+        verifyNoInteractions(output);
     }
 }
