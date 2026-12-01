@@ -2131,21 +2131,22 @@ enum BytesInternal {
     public static void append(@NotNull RandomDataOutput out, @NonNegative long offset, long num, int digits)
             throws BufferOverflowException, IllegalArgumentException, ClosedIllegalStateException, ThreadingIllegalStateException {
         boolean negative = num < 0;
-        num = Math.abs(num);
+        // All signed long magnitudes fit in the negative half of the range.
+        long remainder = negative ? num : -num;
 
         for (int i = digits - 1; i > 0; i--) {
-            out.writeByte(offset + i, (byte) (num % 10 + '0'));
-            num /= 10;
+            out.writeByte(offset + i, (byte) ('0' - remainder % 10));
+            remainder /= 10;
         }
         if (negative) {
-            if (num != 0)
+            if (remainder != 0)
                 numberTooLarge(digits);
             out.writeByte(offset, (byte) '-');
 
         } else {
-            if (num > 9)
+            if (remainder < -9)
                 numberTooLarge(digits);
-            out.writeByte(offset, (byte) (num % 10 + '0'));
+            out.writeByte(offset, (byte) ('0' - remainder % 10));
         }
     }
 
