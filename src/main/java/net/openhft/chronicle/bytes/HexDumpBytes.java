@@ -17,10 +17,12 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStreamWriter;
 import java.io.Reader;
 import java.io.StringReader;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
 import java.nio.BufferOverflowException;
 import java.nio.BufferUnderflowException;
 import java.nio.ByteBuffer;
@@ -166,7 +168,7 @@ public class HexDumpBytes
         try {
             throwExceptionIfReleased(this);
             if (lineLength() > 0) newLine();
-            return text.toString();
+            return text.toUtf8String();
         } catch (Throwable e) {
             return e.toString();
         }
@@ -198,10 +200,12 @@ public class HexDumpBytes
         if (this.comment.readRemaining() > 0) newLine();
         if (startsWith(comment, '#')) {
             indent = 0;
-            this.text.append('#').append(comment).append('\n');
+            this.text.append('#');
+            this.text.write(comment.toString().getBytes(StandardCharsets.UTF_8));
+            this.text.append('\n');
             startOfLine = this.text.writePosition();
         } else {
-            this.comment.clear().append(comment);
+            this.comment.clear().write(comment.toString().getBytes(StandardCharsets.UTF_8));
         }
         return this;
     }
@@ -224,7 +228,7 @@ public class HexDumpBytes
             while (lineLength() < numberWrap * 3L - 3) this.text.append("   ");
             while (lineLength() < numberWrap * 3L) this.text.append(' ');
             this.text.append("# ");
-            this.text.append(comment);
+            this.text.write(comment);
             comment.clear();
         }
         this.text.append('\n');
@@ -1884,23 +1888,28 @@ public class HexDumpBytes
 
     private static class TextBytesReader extends Reader {
         private final Reader reader;
-        private final Bytes<?> base;
+        private final OutputStreamWriter capture;
 
         public TextBytesReader(Reader reader, Bytes<?> base) {
             this.reader = reader;
-            this.base = base;
+            this.capture = new OutputStreamWriter(base.outputStream(), StandardCharsets.UTF_8);
         }
 
         @Override
         public int read(char[] cbuf, int off, int len) throws IOException {
             int len2 = reader.read(cbuf, off, len);
-            base.append(new String(cbuf, off, len)); // TODO Optimise
+            if (len2 > 0)
+                capture.write(cbuf, off, len2);
             return len2;
         }
 
         @Override
         public void close() throws IOException {
-            reader.close();
+            try {
+                capture.close();
+            } finally {
+                reader.close();
+            }
         }
     }
 }
