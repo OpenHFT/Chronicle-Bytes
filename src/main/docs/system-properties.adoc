@@ -22,4 +22,5 @@ A property is considered enabled if it is present (for example `-Dflag`) or set 
 | `timestamp.dir` | `OS.TMP` | Directory used for timestamp-based temporary files. | `_TIME_STAMP_DIR_` (String)
 | `timestamp.path` | `unknown` | Full path to the timestamp file under `timestamp.dir`. | `_TIME_STAMP_PATH_` (String)
 | `bytes.max-array-len` | `16777216` | Maximum array length accepted when reading variable-sized data into on-heap arrays. | `_MAX_ARRAY_LEN_` (int)
+| `bytes.max-hex-dump-len` | `Bytes.MAX_HEAP_CAPACITY` | Maximum UTF-8 byte budget returned by `HexDumpBytes.toHexString()` including the `...` truncation marker. Negative values restore the default; unparseable values log a `WARN` and fall back to the default. | `MAX_DISPLAY_LENGTH` (int)
 |===
