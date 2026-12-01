@@ -385,13 +385,13 @@ enum BytesInternal {
         final long bLength = b.realReadRemaining();
         if (a instanceof HasUncheckedRandomDataInput && b instanceof HasUncheckedRandomDataInput) {
             // Make sure a >= b
-            if (a.realCapacity() < b.realCapacity())
+            if (aLength < bLength)
                 return contentEqualsLongUnchecked((U) b, (U) a, bLength, aLength);
             else
                 return contentEqualsLongUnchecked((U) a, (U) b, aLength, bLength);
         } else {
             // Make sure a >= b
-            if (a.realCapacity() < b.realCapacity())
+            if (aLength < bLength)
                 return contentEqualsLong(b, a, bLength, aLength);
             else
                 return contentEqualsLong(a, b, aLength, bLength);

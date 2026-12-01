@@ -580,18 +580,23 @@ public interface BytesStore<B extends BytesStore<B, U>, U>
     }
 
     /**
-     * Returns if a portion of a specified BytesStore matches this BytesStore.
+     * Returns if the first {@code length} readable bytes of a specified BytesStore match those of this BytesStore.
+     * The comparison starts at each store's {@link #readPosition()}.
+     * <p>
+     * A store with fewer than {@code length} readable bytes does not match; the shorter length is not used instead.
+     * For example, {@code BytesStore.from("abcdefgh").equalBytes(BytesStore.from("abc"), 5)} returns {@code false}.
      *
      * @param bytesStore the BytesStore to match against
-     * @param length     the length to match
-     * @return {@code true} if the bytes up to min(length, this.length(), bytesStore.length()) matched.
-     * @throws BufferUnderflowException       If there's not enough data to be moved
+     * @param length     the number of bytes to compare
+     * @return {@code true} if both stores have at least {@code length} readable bytes and those bytes are equal;
+     * {@code false} otherwise, including when either store has fewer than {@code length} readable bytes
+     * @throws BufferUnderflowException       If an underlying read fails; a store that is too short gives {@code false} instead
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way
      */
     default boolean equalBytes(@NotNull BytesStore<?, ?> bytesStore, @NonNegative long length)
             throws BufferUnderflowException, ClosedIllegalStateException, ThreadingIllegalStateException {
-        return length == 8 && bytesStore.length() >= 8
+        return length == 8 && readRemaining() >= 8 && bytesStore.readRemaining() >= 8
                 ? readLong(readPosition()) == bytesStore.readLong(bytesStore.readPosition())
                 : BytesInternal.equalBytesAny(this, bytesStore, length);
     }
