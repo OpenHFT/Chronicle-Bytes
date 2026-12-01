@@ -755,6 +755,8 @@ public interface StreamingDataInput<S extends StreamingDataInput<S>> extends Str
      * @param off   the start offset in the char array
      * @param len   the maximum number of chars to read
      * @return the number of chars read, or -1 if the end of the stream is reached
+     * @throws IndexOutOfBoundsException      if the offset or length is negative, or the available chars do not fit
+     *                                        at the supplied offset; on rejection both cursors and the array are unchanged
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way
      */
@@ -762,9 +764,13 @@ public interface StreamingDataInput<S extends StreamingDataInput<S>> extends Str
             throws ClosedIllegalStateException, ThreadingIllegalStateException {
         requireNonNull(bytes);
         long remaining = readRemaining();
+        if (off < 0 || off > bytes.length || len < 0)
+            throw new ArrayIndexOutOfBoundsException("offset=" + off + ", length=" + len + ", capacity=" + bytes.length);
         if (remaining <= 0)
             return -1;
         int len2 = (int) Math.min(len, remaining);
+        if (len2 > bytes.length - off)
+            throw new ArrayIndexOutOfBoundsException("offset=" + off + ", count=" + len2 + ", capacity=" + bytes.length);
         for (int i = 0; i < len2; i++)
             bytes[off + i] = (char) readUnsignedByte();
         return len2;
