@@ -3,9 +3,13 @@
  */
 package net.openhft.chronicle.bytes;
 
+import net.openhft.chronicle.bytes.internal.BytesInternal;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 class FixedIntegerFieldTest {
     @Test
@@ -35,6 +39,42 @@ class FixedIntegerFieldTest {
             } finally {
                 bytes.releaseLast();
             }
+        }
+    }
+
+    @Test
+    void rejectsNonPositiveWidthsBeforeCallingTheDestination() {
+        RandomDataOutput<?> output = mock(RandomDataOutput.class);
+        for (int width : new int[]{0, -1, Integer.MIN_VALUE})
+            assertThrows(IllegalArgumentException.class, () -> BytesInternal.append(output, 1, 7, width));
+        verifyNoInteractions(output);
+    }
+
+    @Test
+    void rejectsAnUnrepresentableValueBeforeCallingTheDestination() {
+        RandomDataOutput<?> output = mock(RandomDataOutput.class);
+        long limit = 1;
+        for (int n = 1; n <= 18; n++) {
+            limit *= 10;
+            final int width = n;
+            final long firstTooLarge = limit;
+            assertThrows(IllegalArgumentException.class, () -> BytesInternal.append(output, 1, firstTooLarge, width));
+            assertThrows(IllegalArgumentException.class, () -> BytesInternal.append(output, 1, -firstTooLarge, width + 1));
+        }
+        assertThrows(IllegalArgumentException.class, () -> BytesInternal.append(output, 1, Long.MIN_VALUE, 19));
+        verifyNoInteractions(output);
+    }
+
+    @Test
+    void remainsUsableAfterARejectedField() {
+        Bytes<?> record = Bytes.from("[123]42");
+        try {
+            assertThrows(IllegalArgumentException.class, () -> record.append(1, -123, 3));
+            assertEquals("[123]42", record.toString());
+            record.append(1, -9, 3);
+            assertEquals("[-09]42", record.toString());
+        } finally {
+            record.releaseLast();
         }
     }
 }

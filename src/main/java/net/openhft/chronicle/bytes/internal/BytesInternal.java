@@ -2134,20 +2134,18 @@ enum BytesInternal {
         // All signed long magnitudes fit in the negative half of the range.
         long remainder = negative ? num : -num;
 
-        for (int i = digits - 1; i > 0; i--) {
+        if (digits <= 0)
+            throw new IllegalArgumentException("Field width must be positive: " + digits);
+        int magnitudeWidth = negative ? digits - 1 : digits;
+        if (magnitudeWidth < 19 && remainder <= -Maths.tens(magnitudeWidth))
+            numberTooLarge(digits);
+
+        for (int i = digits - 1; i >= (negative ? 1 : 0); i--) {
             out.writeByte(offset + i, (byte) ('0' - remainder % 10));
             remainder /= 10;
         }
-        if (negative) {
-            if (remainder != 0)
-                numberTooLarge(digits);
+        if (negative)
             out.writeByte(offset, (byte) '-');
-
-        } else {
-            if (remainder < -9)
-                numberTooLarge(digits);
-            out.writeByte(offset, (byte) ('0' - remainder % 10));
-        }
     }
 
     /**
