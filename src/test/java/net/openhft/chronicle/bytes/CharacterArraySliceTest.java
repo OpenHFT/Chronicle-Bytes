@@ -4,6 +4,7 @@
 package net.openhft.chronicle.bytes;
 
 import org.junit.jupiter.api.Test;
+import java.io.Reader;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CharacterArraySliceTest {
@@ -30,6 +31,20 @@ class CharacterArraySliceTest {
             assertArrayEquals(new char[]{'x', 255}, target);
             assertEquals(-1, bytes.read(target, 2, 0));
             assertEquals(-1, bytes.read(target, 0, 1));
+        } finally {
+            bytes.releaseLast();
+        }
+    }
+
+    @Test
+    void readerCanContinueAfterARejectedTransfer() throws Exception {
+        Bytes<?> bytes = Bytes.wrapForRead(new byte[]{65, 66, 67});
+        try (Reader reader = bytes.reader()) {
+            char[] target = {'x', 'y'};
+            assertThrows(IndexOutOfBoundsException.class, () -> reader.read(target, 1, 3));
+            assertEquals(2, reader.read(target));
+            assertArrayEquals(new char[]{'A', 'B'}, target);
+            assertEquals('C', reader.read());
         } finally {
             bytes.releaseLast();
         }
