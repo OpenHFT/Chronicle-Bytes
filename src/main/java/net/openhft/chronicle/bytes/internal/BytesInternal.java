@@ -2046,6 +2046,9 @@ enum BytesInternal {
 
     public static void appendBase16(@NotNull ByteStringAppender out, long num, int minDigits)
             throws IllegalArgumentException, BufferOverflowException, ClosedIllegalStateException {
+        // Only the final 16 hexadecimal digits can contain bits from the long.
+        for (; minDigits > 16; minDigits--)
+            out.rawWriteByte((byte) '0');
         int digits = 16 - Long.numberOfLeadingZeros(num) / 4;
         digits = Math.max(minDigits, digits);
         int shift = Math.max(4, digits << 2);

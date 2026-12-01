@@ -53,4 +53,23 @@ class SequentialNumberTextTest {
         assertThrows(IllegalArgumentException.class, () -> BytesInternal.appendDecimal(output, -12, -1));
         verifyNoInteractions(output);
     }
+
+    @Test
+    void paddedHexUsesZerosAboveTheLongWidth() {
+        Bytes<?> text = Bytes.allocateElasticOnHeap();
+        try {
+            for (int width : new int[]{1, 15, 16, 17, 20, 32, 40}) {
+                for (long value : new long[]{0, 0x123, -1, Long.MIN_VALUE}) {
+                    String digits = Long.toHexString(value);
+                    StringBuilder expected = new StringBuilder();
+                    for (int i = digits.length(); i < width; i++)
+                        expected.append('0');
+                    text.clear().appendBase16(value, width).append('|');
+                    assertEquals(expected.append(digits).append('|').toString(), text.toString());
+                }
+            }
+        } finally {
+            text.releaseLast();
+        }
+    }
 }
