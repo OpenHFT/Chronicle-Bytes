@@ -300,7 +300,7 @@ public class BinaryIntArrayReference extends AbstractReference implements Byteab
             throws IllegalStateException, BufferOverflowException, IllegalArgumentException {
         throwExceptionIfClosed();
 
-        ((BinaryIntReference) value).bytesStore(bytesStore, VALUES + offset + (index << SHIFT), 8);
+        ((BinaryIntReference) value).bytesStore(bytesStore, VALUES + offset + (index << SHIFT), Integer.BYTES);
     }
 
     /**

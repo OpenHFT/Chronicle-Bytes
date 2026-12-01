@@ -15,6 +15,25 @@ import static org.junit.Assume.assumeFalse;
 
 public class BinaryIntArrayReferenceTest extends BytesTestCommon {
     @Test
+    public void finalElementBindsAtItsFourByteWidth() {
+        Bytes<?> bytes = Bytes.allocateDirect(32);
+        try (BinaryIntArrayReference array = new BinaryIntArrayReference();
+             BinaryIntReference value = new BinaryIntReference()) {
+            bytes.writeLong(12345);
+            BinaryIntArrayReference.write(bytes, 2);
+            array.bytesStore(bytes, 8, 24);
+            array.setValueAt(0, 17);
+            array.bindValueAt(1, value);
+            value.setValue(42);
+            assertEquals(17, array.getValueAt(0));
+            assertEquals(42, array.getValueAt(1));
+            assertEquals(12345, bytes.readLong(0));
+        } finally {
+            bytes.releaseLast();
+        }
+    }
+
+    @Test
     public void getSetValues() {
         final int length = 128 * 4 + 2 * 8;
         final Bytes<?> bytes = Bytes.allocateDirect(length);
