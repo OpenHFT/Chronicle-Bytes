@@ -226,6 +226,14 @@ try (Bytes<Void> bytes = Bytes.allocateElasticDirect()) {
 }
 ----
 
+`readIncompleteLong` reads at most eight available bytes and pads unused high bytes with zeros.
+In particular, four bytes holding an int with its sign bit set produce a non-negative long;
+use `readInt` when signed 32-bit interpretation is required.
+The sequential form consumes the available bytes, while the absolute form preserves the cursor.
+For a hash of the full readable range, `BytesStoreHash.hash(store)` keeps its signed four-byte tail.
+Calling `VanillaBytesStoreHash.INSTANCE` explicitly on a bare native store now uses that same tail.
+Previously that explicit call could return a different hash when the high bit of the last four-byte word was set.
+
 .Random Access Primitive I/O
 [source,java]
 ----

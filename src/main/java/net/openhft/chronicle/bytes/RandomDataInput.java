@@ -399,7 +399,7 @@ public interface RandomDataInput extends RandomCommon {
         if (left >= 8)
             return readLong(offset);
         if (left == 4)
-            return readInt(offset);
+            return readInt(offset) & 0xFFFFFFFFL;
         l = 0;
         for (int i = 0, remaining = (int) left; i < remaining; i++) {
             l |= (long) readUnsignedByte(offset + i) << (i * 8);

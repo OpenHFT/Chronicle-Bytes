@@ -476,7 +476,10 @@ public interface StreamingDataInput<S extends StreamingDataInput<S>> extends Str
     }
 
     /**
-     * @return a long using the bytes remaining
+     * Reads up to eight remaining bytes, padding unused high bytes with zeros.
+     * Advances the read position by the number of bytes consumed.
+     *
+     * @return the value read, or zero when no bytes remain
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way
      */
@@ -486,7 +489,7 @@ public interface StreamingDataInput<S extends StreamingDataInput<S>> extends Str
         if (left >= 8)
             return readLong();
         if (left == 4)
-            return readInt();
+            return readInt() & 0xFFFFFFFFL;
         long l = 0;
         for (int i = 0, remaining = (int) left; i < remaining; i++) {
             l |= (long) readUnsignedByte() << (i * 8);
