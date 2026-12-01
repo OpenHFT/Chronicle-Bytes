@@ -66,6 +66,31 @@ class FixedIntegerFieldTest {
     }
 
     @Test
+    void rejectsNegativeScaleBeforeCallingTheDestination() {
+        RandomDataOutput<?> output = mock(RandomDataOutput.class);
+        for (int scale : new int[]{-1, -2, Integer.MIN_VALUE}) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> BytesInternal.appendDecimal(output, -12345L, 1, scale, 10));
+        }
+        verifyNoInteractions(output);
+    }
+
+    @Test
+    void publicDoubleWriterKeepsTheRecordAfterANegativeScale() {
+        Bytes<?> record = Bytes.from("[__________]42");
+        try {
+            for (int scale : new int[]{-1, -2, Integer.MIN_VALUE}) {
+                assertThrows(IllegalArgumentException.class, () -> record.append(1, -12.5, scale, 10));
+                assertEquals("[__________]42", record.toString());
+                assertEquals(0L, record.readPosition());
+                assertEquals(14L, record.writePosition());
+            }
+        } finally {
+            record.releaseLast();
+        }
+    }
+
+    @Test
     void remainsUsableAfterARejectedField() {
         Bytes<?> record = Bytes.from("[123]42");
         try {
