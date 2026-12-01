@@ -2454,8 +2454,8 @@ enum BytesInternal {
         if (decimalPlaces < 0)
             throw new IllegalArgumentException("Number of decimal places cannot be negative");
 
-        // For up to 18 decimal places, use fast path
-        if (decimalPlaces > 18) {
+        // Only finite values can use the fixed-precision paths below.
+        if (decimalPlaces > 18 || !Double.isFinite(d)) {
             bytesStringAppender.append(d);
             return;
         }

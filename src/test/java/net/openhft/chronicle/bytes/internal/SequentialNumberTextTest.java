@@ -27,4 +27,19 @@ class SequentialNumberTextTest {
             text.releaseLast();
         }
     }
+
+    @Test
+    void nonFiniteValuesUseOrdinarySpelling() {
+        Bytes<?> text = Bytes.allocateElasticOnHeap();
+        try {
+            for (double value : new double[]{Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY}) {
+                for (int scale : new int[]{0, 2, 18, 19}) {
+                    text.clear().append(value, scale).append('|');
+                    assertEquals(Double.toString(value) + "|", text.toString());
+                }
+            }
+        } finally {
+            text.releaseLast();
+        }
+    }
 }
