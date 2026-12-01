@@ -250,7 +250,9 @@ public class TextLongArrayReference extends AbstractReference implements Byteabl
         } catch (BufferUnderflowException e) {
             throw new DecoratedBufferOverflowException(e.toString());
         }
-        if (length != peakLength)
+        // Earlier readers reported an empty record two separator bytes short.
+        boolean legacyEmpty = peakLength == VALUES + SECTION4.length && length == peakLength - SEP.length;
+        if (length != peakLength && !legacyEmpty)
             throw new IllegalArgumentException(length + " != " + peakLength);
         super.bytesStore(bytes, offset, length);
         this.length = length;

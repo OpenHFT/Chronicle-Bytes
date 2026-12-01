@@ -223,8 +223,11 @@ public class TextIntArrayReference extends AbstractReference implements Byteable
             throws IllegalStateException, IllegalArgumentException, BufferOverflowException {
         throwExceptionIfClosedInSetter();
 
-        if (length != peakLength(bytes, offset))
-            throw new IllegalArgumentException(length + " != " + peakLength(bytes, offset));
+        long peakLength = peakLength(bytes, offset);
+        // Earlier readers reported an empty record two separator bytes short.
+        boolean legacyEmpty = peakLength == VALUES + SECTION4.length && length == peakLength - SEP.length;
+        if (length != peakLength && !legacyEmpty)
+            throw new IllegalArgumentException(length + " != " + peakLength);
         super.bytesStore(bytes, offset, length);
         this.length = length;
     }

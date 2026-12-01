@@ -57,4 +57,38 @@ public class TextLongArrayReferenceTest extends BytesTestCommon {
         }
     }
 
+    @Test
+    public void sizeInBytesMatchesWrittenLength() {
+        for (int capacity = 0; capacity <= 4; capacity++) {
+            Bytes<?> bytes = Bytes.allocateElasticOnHeap(256);
+            try (TextLongArrayReference array = new TextLongArrayReference()) {
+                TextLongArrayReference.write(bytes, capacity);
+                long length = TextLongArrayReference.peakLength(bytes, 0);
+                assertEquals(length, bytes.writePosition());
+                assertEquals(length, array.sizeInBytes(capacity));
+
+                array.bytesStore(bytes, 0, array.sizeInBytes(capacity));
+                assertEquals(capacity, array.getCapacity());
+            } finally {
+                bytes.releaseLast();
+            }
+        }
+    }
+
+    @Test
+    public void emptyRecordAcceptsLegacyAndFullBindingLengths() {
+        Bytes<?> bytes = Bytes.allocateElasticOnHeap(256);
+        try (TextLongArrayReference array = new TextLongArrayReference()) {
+            TextLongArrayReference.write(bytes, 0);
+            long length = bytes.writePosition();
+            bytes.writeInt(12345);
+            array.bytesStore(bytes, 0, length - 2);
+            assertEquals(0, array.getCapacity());
+            array.bytesStore(bytes, 0, length);
+            assertEquals(0, array.getCapacity());
+            assertEquals(12345, bytes.readInt(TextLongArrayReference.peakLength(bytes, 0)));
+        } finally {
+            bytes.releaseLast();
+        }
+    }
 }
