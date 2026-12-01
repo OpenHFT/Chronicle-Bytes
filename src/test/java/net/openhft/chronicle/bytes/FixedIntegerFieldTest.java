@@ -91,11 +91,30 @@ class FixedIntegerFieldTest {
     }
 
     @Test
+    void acceptsTheTaggedBinaryPositionOfAHexDump() {
+        HexDumpBytes bytes = new HexDumpBytes();
+        try {
+            bytes.writeByte((byte) '[');
+            long fieldPosition = bytes.writePosition();
+            for (int i = 0; i < 3; i++)
+                bytes.writeByte((byte) '_');
+            bytes.writeByte((byte) ']');
+            long end = bytes.writePosition();
+            bytes.append(fieldPosition, -7L, 3);
+            assertEquals(end, bytes.writePosition());
+            for (int i = 0; i < 5; i++)
+                assertEquals("[-07]".charAt(i), bytes.readUnsignedByte(i));
+        } finally {
+            bytes.releaseLast();
+        }
+    }
+
+    @Test
     void remainsUsableAfterARejectedField() {
-        Bytes<?> record = Bytes.from("[123]42");
+        Bytes<?> record = Bytes.from("[abc]42");
         try {
             assertThrows(IllegalArgumentException.class, () -> record.append(1, -123, 3));
-            assertEquals("[123]42", record.toString());
+            assertEquals("[abc]42", record.toString());
             record.append(1, -9, 3);
             assertEquals("[-09]42", record.toString());
         } finally {
