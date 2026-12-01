@@ -125,11 +125,14 @@ public enum AppendableUtil {
     /**
      * Reads 8-bit characters from {@code bytes} appending each to
      * {@code appendable} until {@code tester} signals a stop or the input ends.
+     * An empty input leaves the destination untouched and does not call the tester.
      */
     public static void read8bitAndAppend(@NotNull StreamingDataInput bytes,
                                          @NotNull StringBuilder appendable,
                                          @NotNull StopCharsTester tester)
             throws ClosedIllegalStateException {
+        if (bytes.readRemaining() <= 0)
+            return;
         while (true) {
             int c = bytes.readUnsignedByte();
             if (tester.isStopChar(c, bytes.peekUnsignedByte()))
@@ -158,11 +161,14 @@ public enum AppendableUtil {
     /**
      * Reads UTF-8 characters from {@code bytes} and appends them to
      * {@code appendable} until {@code tester} signals a stop or the input ends.
+     * An empty input leaves the destination untouched and does not call the tester.
      */
     public static void readUtf8AndAppend(@NotNull StreamingDataInput bytes,
                                          @NotNull Appendable appendable,
                                          @NotNull StopCharsTester tester)
             throws BufferUnderflowException, IOException, ClosedIllegalStateException {
+        if (bytes.readRemaining() <= 0)
+            return;
         while (true) {
             int c = bytes.readUnsignedByte();
             // If the character read is a multi-byte UTF-8 character, rewind and break the loop.
