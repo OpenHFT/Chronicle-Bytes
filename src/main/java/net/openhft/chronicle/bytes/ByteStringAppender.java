@@ -403,7 +403,9 @@ public interface ByteStringAppender<B extends ByteStringAppender<B>> extends Str
 
     /**
      * Converts a specified long number to a date in the format yyyymmdd and appends the date to this.
-     * The specified long number represents a point in time that is time milliseconds after January 1, 1970 00:00:00 GMT.
+     * The specified long number represents a point in time that is time milliseconds after January 1, 1970 00:00:00 GMT;
+     * negative values are dates before 1970. The date is the GMT calendar day, written with Gregorian years and
+     * ASCII digits whatever the default locale.
      *
      * @param dateInMillis the specified long to convert to date and append to this
      * @return this
@@ -423,7 +425,8 @@ public interface ByteStringAppender<B extends ByteStringAppender<B>> extends Str
      * represents time in milliseconds after 00:00:00.000 GMT which will be converted to hours, minutes, seconds and milliseconds.
      * <p>
      * Twelve bytes in the format of hh:mm:ss.ddd will be appended to this. hh, mm, ss and ddd represent
-     * hour, minute, second and millisecond.
+     * hour, minute, second and millisecond. Values outside one day are reduced modulo one day, so a negative value
+     * counts back from midnight, e.g. {@code -1} is appended as {@code 23:59:59.999}.
      *
      * @param timeOfDayInMillis the long number that represents time of day in milliseconds
      * @return this
@@ -435,7 +438,7 @@ public interface ByteStringAppender<B extends ByteStringAppender<B>> extends Str
     @NotNull
     default B appendTimeMillis(long timeOfDayInMillis)
             throws BufferOverflowException, IllegalArgumentException, ClosedIllegalStateException, ThreadingIllegalStateException {
-        BytesInternal.appendTimeMillis(this, timeOfDayInMillis % 86400_000L);
+        BytesInternal.appendTimeMillis(this, Math.floorMod(timeOfDayInMillis, 86400_000L));
         return (B) this;
     }
 

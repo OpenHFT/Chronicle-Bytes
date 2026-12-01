@@ -40,6 +40,7 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.Locale;
 import java.util.TimeZone;
 
 import static java.nio.charset.StandardCharsets.ISO_8859_1;
@@ -3734,7 +3735,8 @@ enum BytesInternal {
             dateCache = new DateCache();
             dateCacheTL.set(dateCache);
         }
-        final long date = timeInMS / 86400000;
+        // floorDiv so that the key is the GMT calendar day, also for instants before 1970
+        final long date = Math.floorDiv(timeInMS, 86400000L);
         if (dateCache.lastDay != date) {
             dateCache.lastDateStr = dateCache.dateFormat.format(new Date(timeInMS)).getBytes(ISO_8859_1);
             dateCache.lastDay = date;
@@ -4055,7 +4057,7 @@ enum BytesInternal {
     }
 
     static class DateCache {
-        final SimpleDateFormat dateFormat = new SimpleDateFormat("yyyyMMdd");
+        final SimpleDateFormat dateFormat = new SimpleDateFormat("yyyyMMdd", Locale.ROOT);
         private long lastDay = Long.MIN_VALUE;
         private byte[] lastDateStr = null;
 
