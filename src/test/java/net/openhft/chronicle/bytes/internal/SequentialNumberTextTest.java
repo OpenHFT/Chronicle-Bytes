@@ -72,4 +72,22 @@ class SequentialNumberTextTest {
             text.releaseLast();
         }
     }
+
+    @Test
+    void invalidRadixLeavesThePrefixIntact() {
+        Bytes<?> text = Bytes.allocateElasticOnHeap();
+        try {
+            for (int radix : new int[]{-1, 0, 1, 37}) {
+                text.clear().append('x');
+                assertThrows(IllegalArgumentException.class, () -> text.appendBase(-42, radix));
+                assertEquals("x", text.toString());
+            }
+            for (int radix = Character.MIN_RADIX; radix <= Character.MAX_RADIX; radix++) {
+                text.clear().appendBase(-42, radix);
+                assertEquals(Long.toString(-42, radix), text.toString());
+            }
+        } finally {
+            text.releaseLast();
+        }
+    }
 }

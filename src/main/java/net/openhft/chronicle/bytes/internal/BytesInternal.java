@@ -1999,6 +1999,8 @@ enum BytesInternal {
 
     public static void append(@NotNull ByteStringAppender out, long num, int base)
             throws IllegalArgumentException, BufferOverflowException, ClosedIllegalStateException, IndexOutOfBoundsException, ThreadingIllegalStateException {
+        if (base < Character.MIN_RADIX || base > Character.MAX_RADIX)
+            throw new IllegalArgumentException("Radix outside [2, 36]: " + base);
         if (num < 0) {
             if (num == Long.MIN_VALUE) {
                 if (base == 10)

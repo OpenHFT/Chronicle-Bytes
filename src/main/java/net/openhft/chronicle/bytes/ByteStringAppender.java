@@ -133,7 +133,7 @@ public interface ByteStringAppender<B extends ByteStringAppender<B>> extends Str
      * Appends a string representation of the first argument in the radix specified by the second argument.
      *
      * @param value the number to append
-     * @param base  the radix that the specified value should be converted to before append
+     * @param base  radix from 2 to 36 inclusive
      * @return this
      * @throws BufferOverflowException        If the relative append operation exceeds the underlying buffer's capacity
      * @throws IllegalArgumentException       If the specified arguments are illegal
