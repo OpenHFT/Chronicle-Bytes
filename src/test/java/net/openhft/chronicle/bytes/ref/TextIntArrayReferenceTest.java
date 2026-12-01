@@ -15,6 +15,8 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
 import static org.junit.Assume.assumeFalse;
 
+import static org.junit.Assert.assertTrue;
+
 public class TextIntArrayReferenceTest extends BytesTestCommon {
 
     @Test
@@ -149,4 +151,24 @@ public class TextIntArrayReferenceTest extends BytesTestCommon {
             bytes.releaseLast();
         }
     }
+    @Test
+    public void setMaxUsedUpdatesUsedNotFirstValue() {
+        Bytes<?> bytes = Bytes.allocateElasticOnHeap(256);
+        TextIntArrayReference.write(bytes, 3);
+        try (TextIntArrayReference array = new TextIntArrayReference()) {
+            array.bytesStore(bytes, 0, TextIntArrayReference.peakLength(bytes, 0));
+            array.setValueAt(0, 42);
+            array.setMaxUsed(2);
+
+            assertEquals(2, array.getUsed());
+            assertEquals(42, array.getValueAt(0));
+            assertTrue(bytes.toString(), bytes.toString().contains(", used: 0000000002, "));
+
+            array.setMaxUsed(1);
+            assertEquals(2, array.getUsed());
+        } finally {
+            bytes.releaseLast();
+        }
+    }
+
 }

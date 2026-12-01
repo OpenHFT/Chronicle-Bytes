@@ -10,6 +10,8 @@ import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
 
+import static org.junit.Assert.assertTrue;
+
 public class TextLongArrayReferenceTest extends BytesTestCommon {
     @Test
     public void getSetValues() {
@@ -35,4 +37,24 @@ public class TextLongArrayReferenceTest extends BytesTestCommon {
             bytes.releaseLast();
         }
     }
+    @Test
+    public void setMaxUsedUpdatesUsedNotFirstValue() {
+        Bytes<?> bytes = Bytes.allocateElasticOnHeap(256);
+        TextLongArrayReference.write(bytes, 3);
+        try (TextLongArrayReference array = new TextLongArrayReference()) {
+            array.bytesStore(bytes, 0, TextLongArrayReference.peakLength(bytes, 0));
+            array.setValueAt(0, 42);
+            array.setMaxUsed(2);
+
+            assertEquals(2, array.getUsed());
+            assertEquals(42, array.getValueAt(0));
+            assertTrue(bytes.toString(), bytes.toString().contains(", used: 00000000000000000002, "));
+
+            array.setMaxUsed(1);
+            assertEquals(2, array.getUsed());
+        } finally {
+            bytes.releaseLast();
+        }
+    }
+
 }
