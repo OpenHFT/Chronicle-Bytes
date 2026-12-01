@@ -69,6 +69,7 @@ public class BinaryIntArrayReference extends AbstractReference implements Byteab
      * @param defaultCapacity the default capacity of the array.
      */
     public BinaryIntArrayReference(long defaultCapacity) {
+        checkCapacity(defaultCapacity);
         this.length = (defaultCapacity << SHIFT) + VALUES;
     }
 
@@ -126,6 +127,8 @@ public class BinaryIntArrayReference extends AbstractReference implements Byteab
     }
 
     private static void checkCapacity(long capacity) {
+        if (capacity < 0)
+            throw new IllegalArgumentException("Negative capacity: " + capacity);
         if (capacity > MAX_CAPACITY)
             throw new IllegalArgumentException("Capacity " + capacity + " is too large > " + MAX_CAPACITY);
     }
@@ -164,7 +167,6 @@ public class BinaryIntArrayReference extends AbstractReference implements Byteab
     public static long peakLength(@NotNull BytesStore<?, ?> bytes, @NonNegative long offset)
             throws BufferUnderflowException, IllegalStateException {
         final long capacity = bytes.readLong(offset + CAPACITY);
-        assert capacity > 0 : "capacity too small " + capacity;
         checkCapacity(capacity);
         return (capacity << SHIFT) + VALUES;
     }

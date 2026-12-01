@@ -12,8 +12,12 @@ import net.openhft.chronicle.core.Jvm;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assume.assumeFalse;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 public class BinaryIntArrayReferenceTest extends BytesTestCommon {
@@ -52,6 +56,36 @@ public class BinaryIntArrayReferenceTest extends BytesTestCommon {
             array.bytesStore(store, 0, length);
             assertEquals(capacity, array.getCapacity());
             assertEquals(used, array.getUsed());
+        }
+    }
+
+    @Test
+    public void writerValidatesCapacityBeforeEmittingAHeader() {
+        Bytes<?> sink = mock(Bytes.class);
+        assertThrows(IllegalArgumentException.class, () -> BinaryIntArrayReference.write(sink, -1));
+        assertThrows(IllegalArgumentException.class, () -> BinaryIntArrayReference.lazyWrite(sink, -1));
+        verify(sink, never()).writeLong(anyLong());
+    }
+
+    @Test
+    public void invalidUnboundCapacityPreservesThePreviousSize() {
+        try (BinaryIntArrayReference array = new BinaryIntArrayReference(4)) {
+            assertThrows(IllegalArgumentException.class, () -> array.capacity(-1));
+            assertEquals(4, array.getCapacity());
+            assertEquals(16, array.sizeInBytes(0));
+        }
+    }
+
+    @Test
+    public void emptyArrayHeaderCanBeReopened() {
+        Bytes<?> bytes = Bytes.allocateDirect(16);
+        try (BinaryIntArrayReference array = new BinaryIntArrayReference()) {
+            BinaryIntArrayReference.write(bytes, 0);
+            array.bytesStore(bytes, 0, 16);
+            assertEquals(0, array.getCapacity());
+            assertEquals(0, array.getUsed());
+        } finally {
+            bytes.releaseLast();
         }
     }
 
