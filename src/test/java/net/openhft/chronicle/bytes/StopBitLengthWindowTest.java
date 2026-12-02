@@ -20,7 +20,9 @@ class StopBitLengthWindowTest {
 
     @Test
     void absoluteReadersStopAtTheDeclaredPrefixWindow() {
-        RandomDataInput input = mock(RandomDataInput.class, CALLS_REAL_METHODS);
+        RandomDataInput input = mock(RandomDataInput.class);
+        doCallRealMethod().when(input).readUtf8(anyLong(), any(StringBuilder.class));
+        doCallRealMethod().when(input).readUtf8Limited(anyLong(), any(StringBuilder.class), anyInt());
         when(input.readLimit()).thenReturn(9L);
         when(input.readByte(8)).thenReturn((byte) 0x81);
         StringBuilder buffer = new StringBuilder("previous");
