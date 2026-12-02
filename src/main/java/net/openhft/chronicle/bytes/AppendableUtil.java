@@ -421,33 +421,20 @@ public enum AppendableUtil {
     }
 
     /**
-     * Computes the UTF-8 byte length of the provided 8-bit encoded character array.
+     * Computes the length in bytes of the UTF-8 encoded text held in {@code bytes}.
+     * <p>
+     * Treats the first zero byte as the end of the encoded text. This method counts bytes
+     * without decoding the sequence. To size the UTF-8 encoding of a compact String,
+     * use {@link #findUtf8Length(byte[], byte)} with its coder.
+     *
+     * @param bytes the UTF-8 encoded bytes
+     * @return the number of UTF-8 bytes before the first {@code 0} byte or the end of the array
      */
-    @Java9
-    public static long findUtf8Length(byte[] chars) {
-        int strlen = chars.length;
-        long utflen = strlen; /* use charAt instead of copying String to char array */
-        for (int i = 0; i < strlen; i++) {
-            int c = chars[i] & 0xFF; // unsigned byte
-
-            if (c == 0) { // we have hit end of string
-                break;
-            }
-
-            if (c >= 0xF0) {
-                utflen += 4;
-                i += 3;
-            } else if (c >= 0xE0) {
-                utflen += 3;
-                i += 2;
-            } else if (c >= 0xC0) {
-                utflen += 2;
-                i += 1;
-            } else {
-                utflen += 1;
-            }
-        }
-        return utflen;
+    public static long findUtf8Length(byte[] bytes) {
+        int length = 0;
+        while (length < bytes.length && bytes[length] != 0)
+            length++;
+        return length;
     }
 
     /**
