@@ -22,6 +22,9 @@ class ReadWindowChangeTest extends BytesTestCommon {
             assertThrows(BufferUnderflowException.class, () -> slice.readPositionRemaining(2, 5));
             assertEquals(5, slice.readPosition());
             assertEquals(12, slice.readLimit());
+            assertThrows(BufferUnderflowException.class, () -> slice.readPositionRemaining(5, Long.MAX_VALUE));
+            assertEquals(5, slice.readPosition());
+            assertEquals(12, slice.readLimit());
             slice.readPositionRemaining(3, 4);
             assertEquals(7, slice.readLimit());
         } finally {
