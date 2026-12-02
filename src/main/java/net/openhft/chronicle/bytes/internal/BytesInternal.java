@@ -3406,9 +3406,9 @@ enum BytesInternal {
             int b = in.readUnsignedByte();
             if ((b - ('0' + Integer.MIN_VALUE)) <= 9 + Integer.MIN_VALUE) {
                 num = num * 16 + b - '0';
-            } else if ((b - ('A' + Integer.MIN_VALUE)) <= 6 + Integer.MIN_VALUE) {
+            } else if ((b - ('A' + Integer.MIN_VALUE)) < 6 + Integer.MIN_VALUE) {
                 num = num * 16 + b - 'A' + 10;
-            } else if ((b - ('a' + Integer.MIN_VALUE)) <= 6 + Integer.MIN_VALUE) {
+            } else if ((b - ('a' + Integer.MIN_VALUE)) < 6 + Integer.MIN_VALUE) {
                 num = num * 16 + b - 'a' + 10;
             } else if (b == ']' || b == '}') {
                 in.readSkip(-1);
