@@ -3728,6 +3728,14 @@ enum BytesInternal {
 
     public static Boolean parseBoolean(@NotNull ByteStringParser parser, @NotNull StopCharTester tester)
             throws BufferUnderflowException, ClosedIllegalStateException, ArithmeticException {
+        while (parser.readRemaining() > 0) {
+            int ch = parser.peekUnsignedByte();
+            if (ch != ' ' && ch != '\t')
+                break;
+            parser.readSkip(1);
+            if (tester.isStopChar(ch))
+                return null;
+        }
         try (ScopedResource<Bytes<?>> stlBytes = BytesInternal.acquireBytesScoped()) {
             Bytes<?> sb = stlBytes.get();
             parseUtf8(parser, sb, tester);

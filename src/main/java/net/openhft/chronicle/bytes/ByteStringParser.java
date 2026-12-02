@@ -40,6 +40,9 @@ public interface ByteStringParser<B extends ByteStringParser<B>> extends Streami
      * Parses a boolean token, stopping when {@code tester} returns {@code true}. The recognised
      * tokens are case-insensitive variants of {@code true/t/yes/y/1} and {@code false/f/no/n/0}.
      *
+     * Leading ASCII spaces and tabs are padding unless the supplied tester treats them as delimiters.
+     * A leading delimiter gives an empty field. Line breaks are passed to the tester.
+     *
      * @param tester stop condition for the parse
      * @return parsed value or {@code null} if no recognised token was found
      */
