@@ -973,6 +973,8 @@ public interface StreamingDataInput<S extends StreamingDataInput<S>> extends Str
      *
      * Recognises digits 0 to 9 and letters A to F in either case. Underscores are ignored.
      * A closing bracket or brace remains available to the caller. Other delimiters are consumed.
+     * This reader expects the first hex digit at the current read position. A leading space or the {@code x} in
+     * {@code "0x10"} terminates the field. It leaves {@link ByteStringParser#lastNumberHadDigits()} unchanged.
      *
      * @return the parsed long value
      * @throws BufferUnderflowException       If there's not enough data to read

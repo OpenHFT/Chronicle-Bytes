@@ -211,7 +211,10 @@ public interface ByteStringParser<B extends ByteStringParser<B>> extends Streami
     }
 
     /**
-     * Parses text from the byte string as a long integer. The terminating character is consumed.
+     * Reads a decimal integer, or a hexadecimal integer beginning with {@code 0x}.
+     * A closing bracket or brace immediately after integer digits stays unread. Other terminating characters
+     * are consumed. If a decimal point is encountered, the reader skips the fractional digits and consumes
+     * their terminator, including a closing bracket or brace.
      *
      * @return the parsed long.
      * @throws BufferUnderflowException       If there is insufficient data.
