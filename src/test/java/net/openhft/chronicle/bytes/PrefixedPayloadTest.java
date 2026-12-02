@@ -38,12 +38,22 @@ class PrefixedPayloadTest {
 
     @Test
     void incompleteIntegerStopsBeforeRequestingAnArrayRead() {
-        StreamingDataInput<?> in = mock(StreamingDataInput.class);
-        when(in.readBigInteger()).thenCallRealMethod();
-        when(in.readStopBit()).thenReturn(3L);
-        when(in.readRemaining()).thenReturn(2L);
-        assertThrows(BufferUnderflowException.class, in::readBigInteger);
-        verify(in, never()).read(any(byte[].class));
+        BytesStore<?, ?> store = BytesStore.wrap(new byte[16]);
+        Bytes<?> in = new OnHeapBytes(store, false) {
+            @Override
+            public int read(byte[] destination) {
+                throw new AssertionError("integer reader requested a partial payload");
+            }
+        };
+        try {
+            in.writeBigInteger(BigInteger.valueOf(65537));
+            in.readLimit(in.writePosition() - 1);
+            assertThrows(BufferUnderflowException.class, in::readBigInteger);
+            assertEquals(1, in.readPosition());
+        } finally {
+            in.releaseLast();
+            store.releaseLast();
+        }
     }
 
     @Test
