@@ -42,6 +42,25 @@ class Length16ReadWindowTest {
         }
     }
 
+    interface UnregisteredQuantity extends ReadBytesMarshallable {
+    }
+
+    @Test
+    void constructionFailureLeavesRecordAvailableForRetry() {
+        Bytes<?> bytes = Bytes.allocateElasticOnHeap();
+        try {
+            bytes.writeByte((byte) 1);
+            bytes.writeMarshallableLength16(out -> out.writeInt(17));
+            bytes.readPosition(1);
+            assertThrows(IllegalArgumentException.class,
+                    () -> bytes.readMarshallableLength16(UnregisteredQuantity.class, null));
+            assertEquals(1, bytes.readPosition());
+            assertEquals(17, bytes.readMarshallableLength16(Quantity.class, null).value);
+        } finally {
+            bytes.releaseLast();
+        }
+    }
+
     @Test
     void incompletePrefixAlsoPreservesTheLenientWindow() {
         for (int count = 0; count < Short.BYTES; count++) {

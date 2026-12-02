@@ -1207,17 +1207,16 @@ public interface Bytes<U> extends
             throws BufferUnderflowException, ClosedIllegalStateException, InvalidMarshallableException, ThreadingIllegalStateException {
 
         requireNonNull(clazz);
-        if (readRemaining() < Short.BYTES)
+        long remaining = readRemaining();
+        if (remaining < Short.BYTES)
             throw new BufferUnderflowException();
-        long start = readPosition();
-        int length = readUnsignedShort();
-        if (length > readRemaining()) {
-            readPosition(start);
+        int length = readUnsignedShort(readPosition());
+        if (length > remaining - Short.BYTES)
             throw new BufferUnderflowException();
-        }
         final T object = (using == null)
                 ? ObjectUtils.newInstance(clazz)
                 : using;
+        readSkip(Short.BYTES);
         long limit = readLimit();
         long end = readPosition() + length;
         boolean lenient = lenient();
