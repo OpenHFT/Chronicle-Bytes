@@ -9,6 +9,7 @@ import net.openhft.chronicle.bytes.render.DecimalAppender;
 import net.openhft.chronicle.bytes.render.Decimaliser;
 import net.openhft.chronicle.bytes.render.StandardDecimaliser;
 import net.openhft.chronicle.core.Jvm;
+import net.openhft.chronicle.core.Maths;
 import net.openhft.chronicle.core.Memory;
 import net.openhft.chronicle.core.UnsafeMemory;
 import net.openhft.chronicle.core.annotation.NonNegative;
@@ -934,16 +935,19 @@ public class UncheckedNativeBytes<U>
 
     @Override
     public @NotNull Bytes<U> append(int value) throws BufferOverflowException, IllegalArgumentException, IllegalStateException {
-        append(value < 0, Math.abs((long) value), 0);
-        return this;
+        return append((long) value);
     }
 
     @Override
     public @NotNull Bytes<U> append(long value) throws BufferOverflowException, IllegalStateException {
-        if (value == Long.MIN_VALUE)
-            write(MIN_VALUE_TEXT);
-        else
-            append(value < 0, Math.abs(value), 0);
+        long remaining = Math.min(writeLimit(), realCapacity()) - writePosition();
+        if (remaining < MIN_VALUE_TEXT.length) {
+            int width = value == Long.MIN_VALUE ? MIN_VALUE_TEXT.length
+                    : Maths.digits(Math.abs(value)) + (value < 0 ? 1 : 0);
+            if (width > remaining)
+                throw new BufferOverflowException();
+        }
+        BytesInternal.appendBase10(this, value);
         return this;
     }
 
