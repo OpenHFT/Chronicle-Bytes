@@ -1189,6 +1189,9 @@ public interface Bytes<U> extends
      * If the {@code using} parameter is not null, this method will update its state with the read content.
      * Otherwise, it will create a new instance of the specified class.
      *
+     * An incomplete length prefix or payload leaves the read position at the start of the
+     * prefix. The supplied object is updated only after the declared payload is available.
+     *
      * @param clazz The class of the object to be read. Must not be null.
      * @param using An optional instance to update with the read content. Can be null.
      * @param <T>   The type of the object being read.
@@ -1203,10 +1206,18 @@ public interface Bytes<U> extends
                                                                          @Nullable final T using)
             throws BufferUnderflowException, ClosedIllegalStateException, InvalidMarshallableException, ThreadingIllegalStateException {
 
+        requireNonNull(clazz);
+        if (readRemaining() < Short.BYTES)
+            throw new BufferUnderflowException();
+        long start = readPosition();
+        int length = readUnsignedShort();
+        if (length > readRemaining()) {
+            readPosition(start);
+            throw new BufferUnderflowException();
+        }
         final T object = (using == null)
                 ? ObjectUtils.newInstance(clazz)
                 : using;
-        int length = readUnsignedShort();
         long limit = readLimit();
         long end = readPosition() + length;
         boolean lenient = lenient();
