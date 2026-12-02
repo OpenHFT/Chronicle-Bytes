@@ -4,12 +4,72 @@
 package net.openhft.chronicle.bytes;
 
 import net.openhft.chronicle.bytes.internal.BytesInternal;
+import net.openhft.chronicle.core.io.IORuntimeException;
 import org.junit.jupiter.api.Test;
 import java.nio.BufferUnderflowException;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class StopBitLengthWindowTest {
+    @Test
+    void aTenBytePrefixMakesNoEleventhRead() {
+        StreamingDataInput<?> input = mock(StreamingDataInput.class);
+        when(input.readRemaining()).thenReturn(10L);
+        int[] reads = {1};
+        when(input.rawReadByte()).thenAnswer(call -> {
+            if (++reads[0] > 10)
+                throw new AssertionError("decoder requested another byte");
+            return (byte) 0x80;
+        });
+        assertThrows(IORuntimeException.class, () -> BytesInternal.readStopBit0(input, -128));
+        assertEquals(10, reads[0]);
+    }
+
+    @Test
+    void absoluteDecodersBoundTheWidthBeforeReadingTheNextField() {
+        BytesStore<?, ?> store = BytesStore.wrap(new byte[16]);
+        Bytes<?> input = new OnHeapBytes(store, false) {
+            @Override
+            public byte readByte(long offset) {
+                if (offset >= 10)
+                    throw new AssertionError("decoder requested the next field");
+                return (byte) 0x80;
+            }
+        };
+        try {
+            input.writePosition(12);
+            StringBuilder destination = new StringBuilder();
+            assertThrows(IORuntimeException.class, () -> input.readUtf8(0, destination));
+            assertThrows(IORuntimeException.class, () -> input.readUtf8Limited(0, destination, 8));
+            assertEquals(0, input.readPosition());
+        } finally {
+            input.releaseLast();
+            store.releaseLast();
+        }
+    }
+
+    @Test
+    void limitedUtf8AcceptsOnlyTheNullMarkerAsANegativeLength() {
+        Bytes<?> input = Bytes.allocateElasticOnHeap();
+        try {
+            input.writeInt(17);
+            long nullOffset = input.writePosition();
+            input.writeStopBit(-1L);
+            long field = input.writePosition();
+            input.writeStopBit(-2L);
+            long following = input.writePosition();
+            input.writeInt(19);
+            StringBuilder destination = new StringBuilder("old");
+            assertEquals(~field, input.readUtf8Limited(nullOffset, destination, 12));
+            assertEquals(0, destination.length());
+            assertThrows(IORuntimeException.class, () -> input.readUtf8Limited(field, destination, 12));
+            assertThrows(ArithmeticException.class, () -> input.readUtf8(field, destination));
+            assertEquals(19, input.readInt(following));
+            assertEquals(0, input.readPosition());
+        } finally {
+            input.releaseLast();
+        }
+    }
     @Test
     void sequentialContinuationWaitsForTheNextByte() {
         StreamingDataInput<?> input = mock(StreamingDataInput.class);

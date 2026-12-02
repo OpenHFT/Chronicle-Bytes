@@ -524,6 +524,7 @@ public interface RandomDataInput extends RandomCommon {
      * @param maxUtf8Len the maximum allowed length of the char sequence in Utf8 encoding
      * @return offset after the normal read char sequence, or -1 - offset, if char sequence is
      * {@code null}
+     * @throws IORuntimeException if the encoded length is negative and is not the null marker
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way
      * @throws BufferUnderflowException       If the offset or encoded length exceed {@code readLimit()}.
@@ -569,6 +570,8 @@ public interface RandomDataInput extends RandomCommon {
         }
         if (utfLen == -1)
             return ~offset;
+        if (utfLen < 0)
+            throw new IORuntimeException("Invalid UTF-8 length " + utfLen);
         if (utfLen > maxUtf8Len)
             throw new ClosedIllegalStateException("Attempted to read a char sequence of " +
                     "utf8 size " + utfLen + ", when only " + maxUtf8Len + " allowed");
