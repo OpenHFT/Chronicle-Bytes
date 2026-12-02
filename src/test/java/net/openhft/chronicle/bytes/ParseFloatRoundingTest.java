@@ -23,6 +23,25 @@ class ParseFloatRoundingTest extends BytesTestCommon {
     }
 
     @Test
+    void upperFiniteBoundaryRoundsOnEitherSideOfTheMidpoint() {
+        java.math.BigInteger midpoint = java.math.BigInteger.ONE.shiftLeft(128)
+                .subtract(java.math.BigInteger.ONE.shiftLeft(103));
+        Bytes<?> bytes = Bytes.allocateElasticOnHeap(80);
+        try {
+            for (int delta : new int[]{-1, 0, 1}) {
+                for (int sign : new int[]{-1, 1}) {
+                    String s = midpoint.add(java.math.BigInteger.valueOf(delta))
+                            .multiply(java.math.BigInteger.valueOf(sign)).toString();
+                    assertEquals(Float.floatToRawIntBits(Float.parseFloat(s)),
+                            Float.floatToRawIntBits(parse(bytes, s)), s);
+                }
+            }
+        } finally {
+            bytes.releaseLast();
+        }
+    }
+
+    @Test
     void integerMidpointsAndFractionalNeighboursRemainDistinct() {
         Bytes<?> bytes = Bytes.allocateElasticOnHeap(64);
         try {

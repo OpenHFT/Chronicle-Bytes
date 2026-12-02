@@ -3124,7 +3124,8 @@ enum BytesInternal {
             }
             try {
                 float exact = Float.parseFloat(token.toString());
-                return Math.abs((double) exact - rounded) <= Math.ulp(rounded) ? exact : rounded;
+                long bits = Float.floatToRawIntBits(exact);
+                return Math.abs(bits - Float.floatToRawIntBits(rounded)) <= 1 ? exact : rounded;
             } catch (NumberFormatException ignored) {
                 // Retain the double parser's interpretation of nonstandard tokens.
                 return rounded;
