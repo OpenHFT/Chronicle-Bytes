@@ -109,12 +109,14 @@ public abstract class AbstractReference extends AbstractCloseable implements Byt
      */
     protected void acceptNewBytesStore(@NotNull final BytesStore<?, ?> bytes)
             throws IllegalStateException {
-        if (this.bytesStore != null) {
-            this.bytesStore.release(this);
-        }
-        this.bytesStore = bytes.bytesStore();
-
-        this.bytesStore.reserve(this);
+        final BytesStore<?, ?> next = bytes.bytesStore();
+        final BytesStore<?, ?> previous = this.bytesStore;
+        if (next == previous)
+            return;
+        next.reserve(this);
+        this.bytesStore = next;
+        if (previous != null)
+            previous.release(this);
     }
 
     /**
