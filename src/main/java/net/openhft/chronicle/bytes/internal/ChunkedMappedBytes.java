@@ -152,7 +152,7 @@ public class ChunkedMappedBytes extends CommonMappedBytes {
     public Bytes<Void> readPositionRemaining(@NonNegative final long position, @NonNegative final long remaining)
             throws BufferUnderflowException, ClosedIllegalStateException, ThreadingIllegalStateException {
 
-        final long limit = position + remaining;
+        final long limit = BytesInternal.checkedReadLimit(start(), position, remaining);
         acquireNextByteStore(position, true);
 
         if (writeLimit < limit)

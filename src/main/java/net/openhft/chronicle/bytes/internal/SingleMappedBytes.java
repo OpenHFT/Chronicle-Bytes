@@ -143,7 +143,7 @@ public class SingleMappedBytes extends CommonMappedBytes {
             throws BufferUnderflowException, IllegalStateException {
         //  throwExceptionIfClosed
 
-        final long limit = position + remaining;
+        final long limit = BytesInternal.checkedReadLimit(start(), position, remaining);
 
         if (writeLimit < limit)
             writeLimit(limit);

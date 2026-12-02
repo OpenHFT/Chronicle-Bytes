@@ -76,7 +76,7 @@ public interface StreamingDataInput<S extends StreamingDataInput<S>> extends Str
      * Sets the read position and limit of this StreamingDataInput based on the specified position and remaining values.
      *
      * @param position  the new read position, must be non-negative
-     * @param remaining the remaining size, which is used to set the read limit
+     * @param remaining the non-negative number of bytes in the window
      * @return this StreamingDataInput instance, for chaining
      * @throws BufferUnderflowException       If the new position is greater than the read limit
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
@@ -85,7 +85,7 @@ public interface StreamingDataInput<S extends StreamingDataInput<S>> extends Str
     @NotNull
     default S readPositionRemaining(@NonNegative long position, @NonNegative long remaining)
             throws BufferUnderflowException, ClosedIllegalStateException, ThreadingIllegalStateException {
-        readLimit(position + remaining);
+        readLimit(BytesInternal.checkedReadLimit(start(), position, remaining));
         return readPosition(position);
     }
 
