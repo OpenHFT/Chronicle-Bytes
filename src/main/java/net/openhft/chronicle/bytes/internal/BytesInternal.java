@@ -3728,6 +3728,8 @@ enum BytesInternal {
 
     public static Boolean parseBoolean(@NotNull ByteStringParser parser, @NotNull StopCharTester tester)
             throws BufferUnderflowException, ClosedIllegalStateException, ArithmeticException {
+        throwExceptionIfReleased(parser);
+        requireNonNull(tester);
         while (parser.readRemaining() > 0) {
             int ch = parser.peekUnsignedByte();
             if (ch != ' ' && ch != '\t')
