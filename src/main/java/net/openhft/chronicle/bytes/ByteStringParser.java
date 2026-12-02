@@ -227,6 +227,7 @@ public interface ByteStringParser<B extends ByteStringParser<B>> extends Streami
      * Parses a long integer from the byte string in either standard or scientific notation. If the parsed value
      * corresponds to a valid long, it returns the value without any precision errors (unlike casting the result
      * of {@link #parseDouble()} to long).
+     * Input with no digits, including empty input or a sign alone, gives 0 with {@link #lastNumberHadDigits()} false.
      *
      * @return the parsed long.
      * @throws IORuntimeException             If the parsed value corresponds to a fractional number or to a number outside the long's range.
@@ -256,6 +257,8 @@ public interface ByteStringParser<B extends ByteStringParser<B>> extends Streami
     /**
      * Parses text from the byte string as a double-precision floating-point number. The terminating character is consumed.
      * The number of decimal places can be retrieved with {@code lastDecimalPlaces()}.
+     * {@code NaN} and {@code Infinity} must be followed by a character that is not a letter or digit; any other text,
+     * such as {@code No}, is not a number. At least one byte is consumed when any input remains.
      *
      * @return the parsed double, or -0.0 if there were no digits.
      * @throws BufferUnderflowException       If there is insufficient data.
