@@ -689,7 +689,7 @@ public class VanillaBytes<U>
 
         int k = 0;
         while (k < lim) {
-            char c1 = charAt(bytesStore, k);
+            char c1 = charAt(k);
             char c2 = charAt(cs, k);
             if (c1 != c2) {
                 return c1 - c2;
