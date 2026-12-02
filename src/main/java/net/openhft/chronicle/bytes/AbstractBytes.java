@@ -498,7 +498,15 @@ public abstract class AbstractBytes<U>
     public Bytes<U> readSkip(long bytesToSkip)
             throws BufferUnderflowException, ClosedIllegalStateException, ThreadingIllegalStateException {
         assert DISABLE_SINGLE_THREADED_CHECK || threadSafetyCheck(true);
-        if (lenient) {
+        if (bytesToSkip < 0) {
+            final long minimum = start() - readPosition();
+            if (bytesToSkip < minimum) {
+                if (lenient)
+                    bytesToSkip = minimum;
+                else if (!BYTES_BOUNDS_UNCHECKED)
+                    throw new DecoratedBufferUnderflowException("Cannot skip " + bytesToSkip + " bytes from " + readPosition() + " before start " + start());
+            }
+        } else if (lenient) {
             bytesToSkip = Math.min(bytesToSkip, readRemaining());
         }
         readOffsetPositionMoved(bytesToSkip);
