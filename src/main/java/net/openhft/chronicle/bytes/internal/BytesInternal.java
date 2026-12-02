@@ -3094,6 +3094,76 @@ enum BytesInternal {
         return negative ? -value : value;
     }
 
+    /** Read through the existing double parser so token consumption and decimal metadata agree. */
+    public static float parseFloat(@NotNull StreamingDataInput in)
+            throws BufferUnderflowException, ClosedIllegalStateException {
+        long start = in.readPosition();
+        double value = parseDouble(in);
+        float rounded = (float) value;
+        if (!nearFloatMidpoint(value))
+            return rounded;
+
+        long end = in.readPosition();
+        try {
+            in.readPosition(start);
+            if (Math.abs(value) < 0x1p53 && isIntegerToken(in, end))
+                return rounded;
+
+            in.readPosition(start);
+            StringBuilder token = new StringBuilder((int) Math.min(end - start, 64));
+            while (in.readPosition() < end) {
+                int ch = in.readUnsignedByte();
+                if (ch == ' ' && token.length() == 0)
+                    continue;
+                if (ch >= '0' && ch <= '9' || ch == '-' || ch == '+' || ch == '.'
+                        || ch == 'e' || ch == 'E') {
+                    token.append((char) ch);
+                } else if (in.readPosition() != end) {
+                    return rounded;
+                }
+            }
+            try {
+                float exact = Float.parseFloat(token.toString());
+                return Math.abs((double) exact - rounded) <= Math.ulp(rounded) ? exact : rounded;
+            } catch (NumberFormatException ignored) {
+                // Retain the double parser's interpretation of nonstandard tokens.
+                return rounded;
+            }
+        } finally {
+            in.readPosition(end);
+        }
+    }
+
+    private static boolean isIntegerToken(StreamingDataInput in, long end) {
+        boolean digits = false;
+        boolean sign = false;
+        while (in.readPosition() < end) {
+            int ch = in.readUnsignedByte();
+            if (ch >= '0' && ch <= '9') {
+                digits = true;
+            } else if (!digits && !sign && ch == ' ') {
+                continue;
+            } else if (!digits && !sign && (ch == '-' || ch == '+')) {
+                sign = true;
+            } else {
+                return digits && in.readPosition() == end && ch != '.' && ch != 'e' && ch != 'E';
+            }
+        }
+        return digits;
+    }
+
+    // A float retains 23 of the double's 52 fraction bits.
+    static boolean nearFloatMidpoint(double d) {
+        final double abs = Math.abs(d);
+        if (!(abs <= Float.MAX_VALUE * 2.0) || abs == 0)
+            return false;
+        if (abs < Float.MIN_NORMAL)
+            return true;
+        // a float keeps 23 of the 52 fraction bits; the midpoint has the low 29 bits equal to 1 << 28
+        final long low = Double.doubleToRawLongBits(d) & ((1L << 29) - 1);
+        return Math.abs(low - (1L << 28)) <= 2;
+    }
+
     /**
      * Parse a decimal (or {@code NaN}/{@code Infinity}) from the input as a double.
      * <p>

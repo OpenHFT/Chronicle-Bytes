@@ -250,7 +250,7 @@ public interface ByteStringParser<B extends ByteStringParser<B>> extends Streami
      */
     default float parseFloat()
             throws BufferUnderflowException, ClosedIllegalStateException, ThreadingIllegalStateException {
-        return (float) BytesInternal.parseDouble(this);
+        return BytesInternal.parseFloat(this);
     }
 
     /**
