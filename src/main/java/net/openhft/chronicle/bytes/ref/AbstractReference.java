@@ -72,8 +72,11 @@ public abstract class AbstractReference extends AbstractCloseable implements Byt
     public void bytesStore(final @NotNull BytesStore bytes, @NonNegative final long offset, @NonNegative final long length)
             throws IllegalStateException, IllegalArgumentException, BufferOverflowException {
         throwExceptionIfClosedInSetter();
-        // trigger it to move to this
-        bytes.readInt(offset);
+        // Select the mapped chunk without reading past a one-byte reference.
+        if (length == 1)
+            bytes.readByte(offset);
+        else
+            bytes.readInt(offset);
         BytesStore bytesStore = bytes.bytesStore();
 
         acceptNewBytesStore(bytesStore);
