@@ -18,6 +18,7 @@ import java.io.UTFDataFormatException;
 import java.nio.BufferOverflowException;
 import java.nio.BufferUnderflowException;
 
+import static net.openhft.chronicle.core.util.Longs.requireNonNegative;
 import static net.openhft.chronicle.core.util.ObjectUtils.requireNonNull;
 
 /**
@@ -323,7 +324,7 @@ public enum AppendableUtil {
      *
      * @param a     the Appendable to append the characters to
      * @param cs    the CharSequence to read characters from
-     * @param start the starting index of the subsequence
+     * @param start the character index in the readable sequence, relative to its current read position for Bytes
      * @param len   the number of characters in the subsequence
      * @throws ArithmeticException         If an arithmetic error occurs
      * @throws BufferUnderflowException    If there are not enough characters available in the CharSequence
@@ -334,7 +335,16 @@ public enum AppendableUtil {
             throws ArithmeticException, BufferUnderflowException, ClosedIllegalStateException, BufferOverflowException {
         if (a instanceof StringBuilder) {
             if (cs instanceof Bytes) {
-                ((StringBuilder) a).append(Bytes.toString(((Bytes) cs), start, len));
+                Bytes<?> source = (Bytes<?>) cs;
+                long remaining = source.readRemaining();
+                requireNonNegative(start);
+                requireNonNegative(len);
+                if (Math.addExact(start, len) > remaining)
+                    throw new BufferUnderflowException();
+                // HexDumpBytes can include a text cursor in readPosition. readLimit is a binary offset.
+                long position = source.readLimit() - remaining + start;
+                for (long index = 0; index < len; index++)
+                    ((StringBuilder) a).append((char) source.readUnsignedByte(position + index));
             } else {
                 int end = Maths.toInt32(Math.addExact(start, len));
                 ((StringBuilder) a).append(cs.subSequence(Maths.toInt32(start), end));
