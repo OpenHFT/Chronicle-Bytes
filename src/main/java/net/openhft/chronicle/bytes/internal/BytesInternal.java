@@ -3259,6 +3259,10 @@ enum BytesInternal {
         }
     }
 
+    /**
+     * Consumes a matching special number and its first delimiter, if present. A letter or digit
+     * immediately following the spelling makes it a different token. A mismatch restores the cursor.
+     */
     static boolean compareRest(@NotNull StreamingDataInput in, @NotNull String s)
             throws BufferUnderflowException, ClosedIllegalStateException {
         if (s.length() > in.readRemaining())
@@ -3275,8 +3279,6 @@ enum BytesInternal {
             in.readPosition(position);
             return false;
         }
-        while (Character.isWhitespace(ch) && ch >= ' ')
-            ch = in.readUnsignedByte();
         return true;
     }
 
