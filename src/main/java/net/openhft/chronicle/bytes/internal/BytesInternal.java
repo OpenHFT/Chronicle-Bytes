@@ -1575,11 +1575,14 @@ enum BytesInternal {
     }
 
     public static double readStopBitDouble(@NotNull StreamingDataInput in)
-            throws ClosedIllegalStateException {
+            throws IORuntimeException, ClosedIllegalStateException {
         long n = 0;
         int shift = 64 - 7;
         int b;
         do {
+            // 64 bits need at most 10 bytes; the 10th byte is read with shift == -6
+            if (shift < -6)
+                throw new IORuntimeException("Cannot read more than 10 stop bits of a double");
             b = in.readByte();
             n |= shift > 0 ? (long) (b & 0x7F) << shift : b >> -shift;
             shift -= 7;
@@ -1914,7 +1917,21 @@ enum BytesInternal {
             in.readSkip(1);
             return Character.MAX_VALUE;
         }
-        return (char) readStopBit0(in, b);
+        return stopBitToChar(readStopBit0(in, b));
+    }
+
+    /**
+     * Narrows a decoded stop-bit value to a char.
+     * {@code writeStopBit(char)} encodes 0xFF80 to 0xFFFF as the negative values -128 to -1,
+     * so negative values down to {@link Short#MIN_VALUE} are accepted as their 16-bit two's complement.
+     *
+     * @throws IORuntimeException if the value does not fit in 16 bits
+     */
+    static char stopBitToChar(long value)
+            throws IORuntimeException {
+        if (value < Short.MIN_VALUE || value > Character.MAX_VALUE)
+            throw new IORuntimeException("Stop bit value " + value + " does not fit in a char");
+        return (char) value;
     }
 
     /**
