@@ -20,16 +20,26 @@ class StopBitLengthWindowTest {
 
     @Test
     void absoluteReadersStopAtTheDeclaredPrefixWindow() {
-        RandomDataInput input = mock(RandomDataInput.class);
-        doCallRealMethod().when(input).readUtf8(anyLong(), any(StringBuilder.class));
-        doCallRealMethod().when(input).readUtf8Limited(anyLong(), any(StringBuilder.class), anyInt());
-        when(input.readLimit()).thenReturn(9L);
-        when(input.readByte(8)).thenReturn((byte) 0x81);
-        StringBuilder buffer = new StringBuilder("previous");
-        assertThrows(BufferUnderflowException.class, () -> input.readUtf8(8, buffer));
-        assertThrows(BufferUnderflowException.class, () -> input.readUtf8Limited(8, buffer, 256));
-        verify(input, never()).readByte(9);
-        assertEquals(0, buffer.length());
+        BytesStore<?, ?> store = BytesStore.wrap(new byte[16]);
+        Bytes<?> input = new OnHeapBytes(store, false) {
+            @Override
+            public byte readByte(long offset) {
+                if (offset >= readLimit())
+                    throw new AssertionError("attempted to read outside the frame");
+                return super.readByte(offset);
+            }
+        };
+        try {
+            input.writePosition(8).writeByte((byte) 0x81);
+            StringBuilder buffer = new StringBuilder("previous");
+            assertThrows(BufferUnderflowException.class, () -> input.readUtf8(8, buffer));
+            assertThrows(BufferUnderflowException.class, () -> input.readUtf8Limited(8, buffer, 256));
+            assertEquals(0, buffer.length());
+            assertEquals(0, input.readPosition());
+        } finally {
+            input.releaseLast();
+            store.releaseLast();
+        }
     }
 
     @Test
