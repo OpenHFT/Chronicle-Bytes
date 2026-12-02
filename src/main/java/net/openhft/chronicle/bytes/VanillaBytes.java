@@ -243,7 +243,7 @@ public class VanillaBytes<U>
 
     @Override
     public long parseLong() throws BufferUnderflowException, ClosedIllegalStateException {
-        return BytesInternal.parseLong(this);
+        return BytesInternal.parseLong(this, true);
     }
 
     @NotNull

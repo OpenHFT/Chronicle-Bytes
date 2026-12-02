@@ -3240,7 +3240,7 @@ enum BytesInternal {
                     decimalPlaces = 0;
 
                 } else if (ch == 'E' || ch == 'e') {
-                    tens = (int) parseLong(in);
+                    tens = (int) parseLong(in, false);
                     break;
 
                 } else {
@@ -3288,6 +3288,19 @@ enum BytesInternal {
 
     public static long parseLong(@NotNull StreamingDataInput in)
             throws BufferUnderflowException, ClosedIllegalStateException {
+        return parseLong(in, true);
+    }
+
+    /**
+     * Reads an integer token. Floating-point exponents retain the older wrapping arithmetic.
+     * The public Bytes integer reader calls the checked path directly.
+     *
+     * @param in the input at the start of the token
+     * @param checkOverflow whether to reject a magnitude outside the integer range
+     * @return the parsed value
+     */
+    public static long parseLong(StreamingDataInput in, boolean checkOverflow)
+            throws BufferUnderflowException, ClosedIllegalStateException {
         long num = 0;
         boolean negative = false;
         int b = in.peekUnsignedByte();
@@ -3302,13 +3315,13 @@ enum BytesInternal {
             digits = true;
             if (b == 'x' || b == 'X') {
                 in.readSkip(1);
-                return parseLongHexaDecimal(in);
+                return parseLongHexaDecimal(in, checkOverflow);
             }
         }
         while (in.readRemaining() > 0) {
             b = in.rawReadByte();
             if ((b - ('0' + Integer.MIN_VALUE)) <= 9 + Integer.MIN_VALUE) {
-                num = appendNegativeDigit(num, b - '0');
+                num = appendNegativeDigit(num, b - '0', checkOverflow);
                 digits = true;
             } else if (b == '-') {
                 negative = true;
@@ -3325,7 +3338,7 @@ enum BytesInternal {
             }
         }
         ((ByteStringParser) in).lastNumberHadDigits(digits);
-        return applySign(num, negative);
+        return applySign(num, negative, checkOverflow);
     }
 
     /**
@@ -3334,36 +3347,41 @@ enum BytesInternal {
      *
      * @throws ArithmeticException if the result would be below {@link Long#MIN_VALUE}
      */
-    private static long appendNegativeDigit(long negativeTotal, int digit) {
-        if (negativeTotal < MIN_VALUE_DIVIDE_10 || (negativeTotal == MIN_VALUE_DIVIDE_10 && digit > 8))
-            throw new ArithmeticException(LONG_OVERFLOW);
+    private static long appendNegativeDigit(long negativeTotal, int digit, boolean checkOverflow) {
+        if (negativeTotal <= MIN_VALUE_DIVIDE_10 && checkOverflow)
+            checkLastDecimalDigit(negativeTotal, digit);
         return negativeTotal * 10 - digit;
     }
 
+    private static void checkLastDecimalDigit(long negativeTotal, int digit) {
+        if (negativeTotal < MIN_VALUE_DIVIDE_10 || digit > 8)
+            throw new ArithmeticException(LONG_OVERFLOW);
+    }
+
     /**
-     * Converts a total accumulated by {@link #appendNegativeDigit(long, int)} to its signed value.
+     * Converts a total accumulated by {@link #appendNegativeDigit(long, int, boolean)} to its signed value.
      *
      * @throws ArithmeticException if the total is {@link Long#MIN_VALUE} and the number is not negative
      */
-    private static long applySign(long negativeTotal, boolean negative) {
+    private static long applySign(long negativeTotal, boolean negative, boolean checkOverflow) {
         if (negative)
             return negativeTotal;
-        if (negativeTotal == Long.MIN_VALUE)
+        if (checkOverflow && negativeTotal == Long.MIN_VALUE)
             throw new ArithmeticException(LONG_OVERFLOW);
         return -negativeTotal;
     }
 
-    private static long parseLongHexaDecimal(@NotNull StreamingDataInput in)
+    private static long parseLongHexaDecimal(@NotNull StreamingDataInput in, boolean checkOverflow)
             throws ClosedIllegalStateException, BufferUnderflowException {
         long num = 0;
         while (in.readRemaining() > 0) {
             int b = in.readUnsignedByte();
             if ((b - ('0' + Integer.MIN_VALUE)) <= 9 + Integer.MIN_VALUE) {
-                num = shiftInHexDigit(num, b - '0');
+                num = shiftInHexDigit(num, b - '0', checkOverflow);
             } else if ((b - ('A' + Integer.MIN_VALUE)) < 6 + Integer.MIN_VALUE) {
-                num = shiftInHexDigit(num, b - ('A' - 10));
+                num = shiftInHexDigit(num, b - ('A' - 10), checkOverflow);
             } else if ((b - ('a' + Integer.MIN_VALUE)) < 6 + Integer.MIN_VALUE) {
-                num = shiftInHexDigit(num, b - ('a' - 10));
+                num = shiftInHexDigit(num, b - ('a' - 10), checkOverflow);
             } else if (b == ']' || b == '}') {
                 in.readSkip(-1);
                 break;
@@ -3384,8 +3402,8 @@ enum BytesInternal {
      *
      * @throws ArithmeticException if a seventeenth significant digit would be lost
      */
-    private static long shiftInHexDigit(long num, int digit) {
-        if ((num >>> 60) != 0)
+    private static long shiftInHexDigit(long num, int digit, boolean checkOverflow) {
+        if (checkOverflow && (num >>> 60) != 0)
             throw new ArithmeticException(LONG_OVERFLOW);
         return (num << 4) + digit;
     }
@@ -3411,7 +3429,7 @@ enum BytesInternal {
         while (in.readRemaining() > 0) {
             int b = in.readUnsignedByte();
             if ((b - ('0' + Integer.MIN_VALUE)) <= 9 + Integer.MIN_VALUE) {
-                num = appendNegativeDigit(num, b - '0');
+                num = appendNegativeDigit(num, b - '0', true);
                 decimalPlaces++;
                 digits = true;
                 first = false;
@@ -3436,7 +3454,7 @@ enum BytesInternal {
         final ByteStringParser bsp = (ByteStringParser) in;
         bsp.lastDecimalPlaces(decimalPlaces);
         bsp.lastNumberHadDigits(digits);
-        return applySign(num, negative);
+        return applySign(num, negative, true);
     }
 
     public static long parseHexLong(@NotNull StreamingDataInput in)

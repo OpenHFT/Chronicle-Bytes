@@ -208,7 +208,7 @@ public interface ByteStringParser<B extends ByteStringParser<B>> extends Streami
      */
     default int parseInt()
             throws BufferUnderflowException, ArithmeticException, ClosedIllegalStateException, ThreadingIllegalStateException {
-        return Maths.toInt32(BytesInternal.parseLong(this));
+        return Maths.toInt32(BytesInternal.parseLong(this, true));
     }
 
     /**
@@ -230,7 +230,7 @@ public interface ByteStringParser<B extends ByteStringParser<B>> extends Streami
      */
     default long parseLong()
             throws BufferUnderflowException, ArithmeticException, ClosedIllegalStateException, ThreadingIllegalStateException {
-        return BytesInternal.parseLong(this);
+        return BytesInternal.parseLong(this, true);
     }
 
     /**
