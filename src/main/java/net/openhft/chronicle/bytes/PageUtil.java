@@ -55,26 +55,42 @@ public final class PageUtil {
         }
     }
 
+    /**
+     * Parses the {@code pagesize=<n><K|M|G>} option of a hugetlbfs mount line.
+     * <p>
+     * The size is computed in {@code long} arithmetic. A size that does not fit in a positive {@code int}
+     * (for example {@code pagesize=2G} or {@code pagesize=16G}) cannot be represented by {@link #getPageSize(String)},
+     * so a warning is logged and {@code 0} is returned, which makes {@link #getPageSize(String)} fall back to
+     * {@link OS#defaultOsPageSize()} for that mount.
+     *
+     * @param mount a line of {@code /proc/self/mountinfo}
+     * @return the page size in bytes, {@code 0} if it is not supported, or {@link #DEFAULT_HUGE_PAGE_SIZE}
+     * if the line has no {@code pagesize} option
+     */
     static int parsePageSize(String mount) {
         Matcher matcher = PAGE_SIZE_PATTERN.matcher(mount);
-        if (matcher.find())
+        if (matcher.find()) {
             try {
-                return Integer.parseInt(matcher.group(1)) * mult(matcher.group(2));
+                long size = Math.multiplyExact(Long.parseLong(matcher.group(1)), mult(matcher.group(2)));
+                if (size > 0 && size <= Integer.MAX_VALUE)
+                    return (int) size;
+            } catch (NumberFormatException | ArithmeticException e) {
+                // too large for a long, reported below
             }
-        catch (Exception e) {
-            Jvm.warn().on(PageUtil.class, format("Error parsing pageSize={0}: {1}", matcher.group(1), e.getMessage()));
+            Jvm.warn().on(PageUtil.class, format("Unsupported hugetlbfs pagesize={0}{1}: outside the supported positive int range, using the OS default page size",
+                    matcher.group(1), matcher.group(2)));
+            return 0;
         }
         return DEFAULT_HUGE_PAGE_SIZE;
     }
 
-    private static int mult(String s) {
-        int k = 1024;
+    private static long mult(String s) {
         if (s.equalsIgnoreCase("K"))
-            return k;
+            return 1L << 10;
         if (s.equalsIgnoreCase("G"))
-            return k * 1024 * 1024;
+            return 1L << 30;
 
-        return k * 1024;
+        return 1L << 20;
     }
 
     static String parseMountPoint(String line) {
