@@ -266,7 +266,7 @@ public class TextLongArrayReference extends AbstractReference implements Byteabl
             throws IllegalStateException {
         throwExceptionIfClosedInSetter();
 
-        performClose();
+        releaseBytesStore();
         offset = 0;
         length = 0;
     }

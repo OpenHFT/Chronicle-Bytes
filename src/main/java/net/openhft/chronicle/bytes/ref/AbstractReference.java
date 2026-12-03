@@ -119,6 +119,10 @@ public abstract class AbstractReference extends AbstractCloseable implements Byt
      */
     @Override
     protected void performClose() {
+        releaseBytesStore();
+    }
+
+    final void releaseBytesStore() {
         if (this.bytesStore == null)
             return;
 

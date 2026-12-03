@@ -436,7 +436,7 @@ public class BinaryIntArrayReference extends AbstractReference implements Byteab
             throws IllegalStateException {
         throwExceptionIfClosedInSetter();
 
-        bytesStore = null;
+        releaseBytesStore();
         offset = 0;
         length = 0;
     }

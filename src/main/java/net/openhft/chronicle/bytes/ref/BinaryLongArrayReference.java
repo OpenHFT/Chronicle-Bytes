@@ -376,7 +376,7 @@ public class BinaryLongArrayReference extends AbstractReference implements Bytea
             throws IllegalStateException {
         throwExceptionIfClosedInSetter();
 
-        bytesStore = null;
+        releaseBytesStore();
         offset = 0;
         length = 0;
     }

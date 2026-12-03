@@ -239,7 +239,7 @@ public class TextIntArrayReference extends AbstractReference implements Byteable
             throws IllegalStateException {
         throwExceptionIfClosedInSetter();
 
-        performClose();
+        releaseBytesStore();
         offset = 0;
         length = 0;
     }
