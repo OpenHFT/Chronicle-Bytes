@@ -754,7 +754,7 @@ public interface BytesStore<B extends BytesStore<B, U>, U>
             throws BufferUnderflowException, ClosedIllegalStateException, ThreadingIllegalStateException {
         try {
             short r = (short) (readShort(offset) + adding);
-            writeByte(offset, r);
+            writeShort(offset, r);
             return r;
         } catch (BufferOverflowException | IllegalArgumentException | ArithmeticException e) {
             throw new IllegalStateException(e);
