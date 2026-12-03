@@ -40,6 +40,11 @@ import static net.openhft.chronicle.bytes.ref.BinaryLongReference.LONG_NOT_COMPL
  * Note: This class is not thread-safe. External synchronisation may be necessary if instances
  * are shared between threads.
  *
+ * <p>Count updates accept values from zero through the bound capacity and throw
+ * {@link IllegalArgumentException} outside that range. A bound reference reports
+ * the stored count, including counts written by older applications. Direct frame reads reject out-of-range counts. Serializing
+ * a bound array also checks its count before writing to the destination.</p>
+ *
  * @see BytesStore
  * @see BinaryLongReference
  */
@@ -238,6 +243,7 @@ public class BinaryLongArrayReference extends AbstractReference implements Bytea
             throws IllegalStateException, BufferUnderflowException {
         throwExceptionIfClosedInSetter();
 
+        checkUsedForWrite(usedAtLeast, (length - VALUES) >>> SHIFT);
         bytesStore.writeMaxLong(offset + USED, usedAtLeast);
     }
 
@@ -245,6 +251,7 @@ public class BinaryLongArrayReference extends AbstractReference implements Bytea
     public void setUsed(long used) throws IllegalStateException, BufferUnderflowException {
         throwExceptionIfClosedInSetter();
 
+        checkUsedForWrite(used, (length - VALUES) >>> SHIFT);
         bytesStore.writeVolatileLong(offset + USED, used);
     }
 
@@ -320,7 +327,6 @@ public class BinaryLongArrayReference extends AbstractReference implements Bytea
         long used = bytes.readLong();
         if (capacity < 0 || capacity > bytes.readRemaining() >> SHIFT)
             throw new IORuntimeException("Corrupt used capacity");
-
         if (used < 0 || used > capacity)
             throw new IORuntimeException("Corrupt used value");
 
@@ -335,11 +341,13 @@ public class BinaryLongArrayReference extends AbstractReference implements Bytea
     @Override
     public void writeMarshallable(BytesOut<?> bytes)
             throws IllegalStateException, BufferOverflowException, BufferUnderflowException {
+        BytesStore<?, ?> store = bytesStore();
+        if (store != null)
+            checkUsedForWrite(store.readVolatileLong(offset + USED), (length - VALUES) >>> SHIFT);
         boolean retainsComments = bytes.retainedHexDumpDescription();
         if (retainsComments)
             bytes.writeHexDumpDescription("BinaryLongArrayReference");
-        BytesStore<?, ?> bytesStore = bytesStore();
-        if (bytesStore == null) {
+        if (store == null) {
             long capacity = getCapacity();
             if (retainsComments)
                 bytes.writeHexDumpDescription("capacity");
@@ -351,7 +359,7 @@ public class BinaryLongArrayReference extends AbstractReference implements Bytea
                 bytes.writeHexDumpDescription("values");
             bytes.writeSkip(capacity << SHIFT);
         } else {
-            bytes.write(bytesStore, offset, length);
+            bytes.write(store, offset, length);
         }
     }
 

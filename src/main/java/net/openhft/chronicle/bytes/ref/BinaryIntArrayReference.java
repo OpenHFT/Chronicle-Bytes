@@ -37,6 +37,10 @@ import static net.openhft.chronicle.bytes.ref.BinaryIntReference.INT_NOT_COMPLET
  * <p>
  * Note: This class is not thread-safe. External synchronisation may be
  * required if instances are shared between threads.
+ * <p>Count updates accept values from zero through the bound capacity and throw
+ * {@link IllegalArgumentException} outside that range. A bound reference reports
+ * the stored count, including counts written by older applications. Direct frame reads reject out-of-range counts. Serializing
+ * a bound array also checks its count before writing to the destination.</p>
  */
 @SuppressWarnings("rawtypes")
 public class BinaryIntArrayReference extends AbstractReference implements ByteableIntArrayValues, BytesMarshallable {
@@ -226,6 +230,7 @@ public class BinaryIntArrayReference extends AbstractReference implements Byteab
             throws IllegalStateException, BufferUnderflowException {
         throwExceptionIfClosedInSetter();
 
+        checkUsedForWrite(usedAtLeast, (length - VALUES) >>> SHIFT);
         bytesStore.writeMaxLong(offset + USED, usedAtLeast);
     }
 
@@ -361,7 +366,6 @@ public class BinaryIntArrayReference extends AbstractReference implements Byteab
         long used = bytes.readLong();
         if (capacity < 0 || capacity > bytes.readRemaining() >> SHIFT)
             throw new IORuntimeException("Corrupt used capacity");
-
         if (used < 0 || used > capacity)
             throw new IORuntimeException("Corrupt used value");
 
@@ -384,11 +388,13 @@ public class BinaryIntArrayReference extends AbstractReference implements Byteab
     @Override
     public void writeMarshallable(BytesOut<?> bytes)
             throws IllegalStateException, BufferOverflowException {
+        BytesStore<?, ?> store = bytesStore();
+        if (store != null)
+            checkUsedForWrite(store.readVolatileLong(offset + USED), (length - VALUES) >>> SHIFT);
         final boolean retainsComments = bytes.retainedHexDumpDescription();
         if (retainsComments)
             bytes.writeHexDumpDescription("BinaryIntArrayReference");
-        BytesStore<?, ?> bytesStore = bytesStore();
-        if (bytesStore == null) {
+        if (store == null) {
             long capacity = getCapacity();
             if (retainsComments)
                 bytes.writeHexDumpDescription("capacity");
@@ -400,7 +406,7 @@ public class BinaryIntArrayReference extends AbstractReference implements Byteab
                 bytes.writeHexDumpDescription("values");
             bytes.writeSkip(capacity << SHIFT);
         } else {
-            bytes.write(bytesStore, offset, length);
+            bytes.write(store, offset, length);
         }
     }
 

@@ -32,6 +32,11 @@ import java.nio.channels.FileLock;
 @SuppressWarnings("rawtypes")
 public abstract class AbstractReference extends AbstractCloseable implements Byteable, Closeable {
 
+    static void checkUsedForWrite(long used, long capacity) {
+        if (used < 0 || used > capacity)
+            throw new IllegalArgumentException("Used count " + used + " outside 0.." + capacity);
+    }
+
     /**
      * BytesStore associated with this reference
      */

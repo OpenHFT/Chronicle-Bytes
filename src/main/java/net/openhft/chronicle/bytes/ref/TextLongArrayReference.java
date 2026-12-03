@@ -24,6 +24,9 @@ import static java.nio.charset.StandardCharsets.ISO_8859_1;
  *
  * <p> Constants such as {@code TRU} and {@code FALS} encode the lock state.
  * <p> For debugging only, not tuned for throughput.
+ * <p>Count updates accept values from zero through the bound capacity and throw
+ * {@link IllegalArgumentException} outside that range. A bound reference reports
+ * the stored count, including counts written by older applications.</p>
  */
 @SuppressWarnings("rawtypes")
 public class TextLongArrayReference extends AbstractReference implements ByteableLongArrayValues {
@@ -115,6 +118,8 @@ public class TextLongArrayReference extends AbstractReference implements Byteabl
 
     public void setUsed(long used)
             throws IllegalStateException {
+        if (bytesStore != null)
+            checkUsedForWrite(used, getCapacity());
         try {
             bytesStore.append(USED + offset, used, DIGITS);
         } catch (NullPointerException e) {
@@ -126,6 +131,8 @@ public class TextLongArrayReference extends AbstractReference implements Byteabl
     @Override
     public void setMaxUsed(long usedAtLeast)
             throws IllegalStateException {
+        if (bytesStore != null)
+            checkUsedForWrite(usedAtLeast, getCapacity());
         try {
             while (true) {
                 if (!bytesStore.compareAndSwapInt(LOCK_OFFSET + offset, FALS, TRU))
