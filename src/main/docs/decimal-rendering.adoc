@@ -20,7 +20,8 @@ textual form suitable for Chronicle's wire formats.
 * `GeneralDecimaliser` tries the simple approach first and falls back to
   `UsesBigDecimal` when necessary.
 * `StandardDecimaliser` is the default for most use cases. It attempts a
-  precision of `18` decimal places. For example, `Bytes.append(Double.MIN_VALUE)`
+  precision of `18` decimal places and falls back to `UsesBigDecimal` when
+  `MaximumPrecision` cannot render the value. For example, `Bytes.append(Double.MIN_VALUE)`
   rounds the magnitude to zero, and `Bytes.append(5e-19)` rounds to `1e-18`.
   Select `GeneralDecimaliser.GENERAL` on the buffer if these tiny doubles must round-trip.
 
