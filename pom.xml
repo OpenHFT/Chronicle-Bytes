@@ -58,7 +58,6 @@
             <groupId>net.openhft</groupId>
             <artifactId>posix</artifactId>
             <!-- Requires the caller-owned mapping APIs from Posix #99. -->
-            <version>2026.3-SNAPSHOT</version>
         </dependency>
 
         <dependency>
@@ -351,19 +350,30 @@
 
     <profiles>
         <profile>
+            <id>default-producer-versions</id>
+            <activation>
+                <property>
+                    <name>!chronicle.pr.dependencies</name>
+                </property>
+            </activation>
+            <!-- //! Preserve the prerequisite pins for ordinary builds. An isolated BOM must choose each
+                 producer independently: its version need not exist as a Posix, Threads or Enterprise version.
+                 Default/selected effective-model and fresh-resolution controls qualify both paths. -->
+            <dependencies>
+                <dependency>
+                    <groupId>net.openhft</groupId>
+                    <artifactId>posix</artifactId>
+                    <version>2026.3-SNAPSHOT</version>
+                </dependency>
+            </dependencies>
+        </profile>
+        <profile>
             <id>pr-dependencies</id>
             <activation>
                 <property>
                     <name>chronicle.pr.dependencies</name>
                 </property>
             </activation>
-            <dependencies>
-                <dependency>
-                    <groupId>net.openhft</groupId>
-                    <artifactId>posix</artifactId>
-                    <version>${chronicle.pr.dependencies}</version>
-                </dependency>
-            </dependencies>
             <dependencyManagement>
                 <dependencies>
                     <dependency>
