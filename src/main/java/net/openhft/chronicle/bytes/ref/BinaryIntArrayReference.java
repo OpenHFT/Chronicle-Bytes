@@ -4,6 +4,8 @@
 package net.openhft.chronicle.bytes.ref;
 
 import net.openhft.chronicle.bytes.*;
+import net.openhft.chronicle.bytes.util.DecoratedBufferOverflowException;
+import net.openhft.chronicle.bytes.util.DecoratedBufferUnderflowException;
 import net.openhft.chronicle.core.annotation.NonNegative;
 import net.openhft.chronicle.core.io.ClosedIllegalStateException;
 import net.openhft.chronicle.core.io.IORuntimeException;
@@ -203,6 +205,18 @@ public class BinaryIntArrayReference extends AbstractReference implements Byteab
         return (length - VALUES) >>> SHIFT;
     }
 
+    private void checkReadIndex(long index) {
+        long capacity = (length - VALUES) >> SHIFT;
+        if (index < 0 || index >= capacity)
+            throw new DecoratedBufferUnderflowException("index " + index + " outside capacity " + capacity);
+    }
+
+    private void checkWriteIndex(long index) {
+        long capacity = (length - VALUES) >> SHIFT;
+        if (index < 0 || index >= capacity)
+            throw new DecoratedBufferOverflowException("index " + index + " outside capacity " + capacity);
+    }
+
     /**
      * Gets the number of used elements in the array.
      *
@@ -249,6 +263,7 @@ public class BinaryIntArrayReference extends AbstractReference implements Byteab
     public int getValueAt(@NonNegative long index)
             throws IllegalStateException, BufferUnderflowException {
         throwExceptionIfClosed();
+        checkReadIndex(index);
 
         return bytesStore.readInt(VALUES + offset + (index << SHIFT));
     }
@@ -266,6 +281,7 @@ public class BinaryIntArrayReference extends AbstractReference implements Byteab
     public void setValueAt(@NonNegative long index, int value)
             throws IllegalStateException, BufferOverflowException {
         throwExceptionIfClosedInSetter();
+        checkWriteIndex(index);
 
         bytesStore.writeInt(VALUES + offset + (index << SHIFT), value);
     }
@@ -283,6 +299,7 @@ public class BinaryIntArrayReference extends AbstractReference implements Byteab
     public int getVolatileValueAt(@NonNegative long index)
             throws IllegalStateException, BufferUnderflowException {
         throwExceptionIfClosed();
+        checkReadIndex(index);
 
         return bytesStore.readVolatileInt(VALUES + offset + (index << SHIFT));
     }
@@ -301,6 +318,7 @@ public class BinaryIntArrayReference extends AbstractReference implements Byteab
     public void bindValueAt(@NonNegative long index, @NotNull IntValue value)
             throws IllegalStateException, BufferOverflowException, IllegalArgumentException {
         throwExceptionIfClosed();
+        checkWriteIndex(index);
 
         ((BinaryIntReference) value).bytesStore(bytesStore, VALUES + offset + (index << SHIFT), Integer.BYTES);
     }
@@ -318,6 +336,7 @@ public class BinaryIntArrayReference extends AbstractReference implements Byteab
     public void setOrderedValueAt(@NonNegative long index, int value)
             throws BufferOverflowException, IllegalStateException {
         throwExceptionIfClosedInSetter();
+        checkWriteIndex(index);
 
         bytesStore.writeOrderedInt(VALUES + offset + (index << SHIFT), value);
     }
@@ -579,6 +598,7 @@ public class BinaryIntArrayReference extends AbstractReference implements Byteab
     public boolean compareAndSet(@NonNegative long index, int expected, int value)
             throws BufferOverflowException, IllegalStateException {
         throwExceptionIfClosed();
+        checkWriteIndex(index);
 
         if (value == INT_NOT_COMPLETE && binaryIntArrayReferences != null)
             binaryIntArrayReferences.add(new WeakReference<>(this));
