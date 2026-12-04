@@ -96,6 +96,32 @@ class CompressionInputContractTest extends BytesTestCommon {
         }
     }
 
+    @Test
+    void emptyNameFollowsTheThreeOverloads() {
+        byte[] storage = {11, 12, 13, 14};
+        Bytes<?> source = Bytes.from("abcd");
+        Bytes<?> destination = Bytes.wrapForWrite(storage);
+        try {
+            source.readPosition(1);
+            destination.writePosition(1);
+            assertThrows(IllegalArgumentException.class, () -> Compression.compress("", source, destination));
+            assertEquals(1, source.readPosition());
+            assertEquals(1, destination.writePosition());
+            assertArrayEquals(new byte[]{11, 12, 13, 14}, storage);
+
+            assertThrows(IllegalArgumentException.class, () -> Compression.uncompress("", source, destination));
+            assertEquals(1, source.readPosition());
+            assertEquals(1, destination.writePosition());
+            assertArrayEquals(new byte[]{11, 12, 13, 14}, storage);
+
+            assertNull(Compression.uncompress("", source, data -> fail("unknown tag consumed its value")));
+            assertEquals(1, source.readPosition());
+        } finally {
+            source.releaseLast();
+            destination.releaseLast();
+        }
+    }
+
     private static void copy(boolean compress, Bytes<?> source, Bytes<?> destination) {
         if (compress)
             Compression.compress("binary", source, destination);
