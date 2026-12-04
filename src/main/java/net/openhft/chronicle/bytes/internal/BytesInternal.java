@@ -89,6 +89,7 @@ enum BytesInternal {
     private static final long MAX_VALUE_DIVIDE_5 = Long.MAX_VALUE / 5;
     private static final long MAX_VALUE_DIVIDE_10 = Long.MAX_VALUE / 10;
     private static final ThreadLocal<DateCache> dateCacheTL = new ThreadLocal<>();
+    public static final boolean REJECT_OVERLONG_UTF8 = Jvm.getBoolean("bytes.utf8.rejectOverlong");
     private static final int MAX_STRING_LEN = Jvm.getInteger("bytes.max-string-len", 128 * 1024);
     private static final int NEG_ONE = ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN ? 0x80 : 0x8000;
 
@@ -697,6 +698,8 @@ enum BytesInternal {
                 case 12:
                 case 13: {
                     /* 110x xxxx 10xx xxxx */
+                    if (REJECT_OVERLONG_UTF8 && c < 0xC2)
+                        throw newUTFDataFormatRuntimeException(offset - limit + utfLen - 1, "overlong " + c);
                     if (offset == limit)
                         throw new UTFDataFormatRuntimeException(
                                 MALFORMED_INPUT_PARTIAL_CHARACTER_AT_END);
@@ -718,7 +721,8 @@ enum BytesInternal {
                     int char2 = input.readUnsignedByte(offset++);
                     int char3 = input.readUnsignedByte(offset++);
 
-                    if (((char2 & 0xC0) != 0x80) || ((char3 & 0xC0) != 0x80))
+                    if (((char2 & 0xC0) != 0x80) || ((char3 & 0xC0) != 0x80)
+                            || (REJECT_OVERLONG_UTF8 && c == 0xE0 && char2 < 0xA0))
                         throw new UTFDataFormatRuntimeException(
                                 MALFORMED_INPUT_AROUND_BYTE + (offset - limit + utfLen - 1) +
                                         WAS + char2 + " " + char3);
@@ -1054,6 +1058,8 @@ enum BytesInternal {
                 case 12:
                 case 13: {
                     /* 110x xxxx 10xx xxxx */
+                    if (REJECT_OVERLONG_UTF8 && c < 0xC2)
+                        throw newUTFDataFormatRuntimeException(count, "overlong " + c);
                     count += utf ? 2 : 1;
                     if (count > length)
                         throw new UTFDataFormatRuntimeException(
@@ -1077,7 +1083,8 @@ enum BytesInternal {
                     int char2 = bytes.readUnsignedByte();
                     int char3 = bytes.readUnsignedByte();
 
-                    if (((char2 & 0xC0) != 0x80) || ((char3 & 0xC0) != 0x80))
+                    if (((char2 & 0xC0) != 0x80) || ((char3 & 0xC0) != 0x80)
+                            || (REJECT_OVERLONG_UTF8 && c == 0xE0 && char2 < 0xA0))
                         throw newUTFDataFormatRuntimeException(count - 1L, WAS + char2 + " " + char3);
                     int c3 = (char) (((c & 0x0F) << 12) |
                             ((char2 & 0x3F) << 6) |
@@ -1130,6 +1137,8 @@ enum BytesInternal {
                 case 12:
                 case 13: {
                     /* 110x xxxx 10xx xxxx */
+                    if (REJECT_OVERLONG_UTF8 && c < 0xC2)
+                        throw newUTFDataFormatRuntimeException(offset - limit + utflen - 1, "overlong " + c);
                     if (offset == limit)
                         throw new UTFDataFormatRuntimeException(
                                 MALFORMED_INPUT_PARTIAL_CHARACTER_AT_END);
@@ -1150,7 +1159,8 @@ enum BytesInternal {
                     int char2 = input.readUnsignedByte(offset++);
                     int char3 = input.readUnsignedByte(offset++);
 
-                    if (((char2 & 0xC0) != 0x80) || ((char3 & 0xC0) != 0x80))
+                    if (((char2 & 0xC0) != 0x80) || ((char3 & 0xC0) != 0x80)
+                            || (REJECT_OVERLONG_UTF8 && c == 0xE0 && char2 < 0xA0))
                         throw newUTFDataFormatRuntimeException(offset - limit + utflen - 1, WAS + char2 + " " + char3);
                     int c3 = (char) (((c & 0x0F) << 12) |
                             ((char2 & 0x3F) << 6) |

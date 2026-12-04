@@ -209,6 +209,8 @@ public enum AppendableUtil {
                 case 12:
                 case 13: {
                     /* 110x xxxx 10xx xxxx */
+                    if (BytesInternal.REJECT_OVERLONG_UTF8 && c < 0xC2)
+                        throw newUTFDataFormatException(c);
                     int char2 = bytes.readUnsignedByte();
                     if ((char2 & 0xC0) != 0x80)
                         throw newUTFDataFormatException(char2);
@@ -226,7 +228,7 @@ public enum AppendableUtil {
                     int char2 = bytes.readUnsignedByte();
                     int char3 = bytes.readUnsignedByte();
 
-                    if (((char2 & 0xC0) != 0x80))
+                    if (((char2 & 0xC0) != 0x80) || (BytesInternal.REJECT_OVERLONG_UTF8 && c == 0xE0 && char2 < 0xA0))
                         throw newUTFDataFormatException(char2);
                     if ((char3 & 0xC0) != 0x80)
                         throw newUTFDataFormatException(char3);

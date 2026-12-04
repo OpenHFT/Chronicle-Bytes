@@ -1,0 +1,116 @@
+/*
+ * Copyright 2013-2025 chronicle.software; SPDX-License-Identifier: Apache-2.0
+ */
+package net.openhft.chronicle.bytes;
+
+import net.openhft.chronicle.core.io.IORuntimeException;
+import org.junit.jupiter.api.Test;
+
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.io.UTFDataFormatException;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class ModifiedUtf8ReadPolicyTest {
+
+    @Test
+    void javaModifiedNulOnHeap() throws IOException {
+        checkJavaModifiedNul(Bytes.allocateElasticOnHeap());
+    }
+
+    @Test
+    void javaModifiedNulInDirectMemory() throws IOException {
+        checkJavaModifiedNul(Bytes.allocateElasticDirect());
+    }
+
+    private static void checkJavaModifiedNul(Bytes<?> bytes) throws IOException {
+        try {
+            String text = "A\0Z";
+            writeFrame(bytes, modifiedUtf8(text));
+            if (Boolean.getBoolean("bytes.utf8.rejectOverlong")) {
+                assertThrows(IORuntimeException.class, () -> bytes.readUtf8(0, new StringBuilder()));
+                assertThrows(IORuntimeException.class, () -> bytes.compareUtf8(0, text));
+                assertEquals(0L, bytes.readPosition());
+                assertThrows(IORuntimeException.class, bytes::readUtf8);
+                bytes.readPosition(0);
+                assertThrows(IORuntimeException.class, () -> bytes.readUtf8(new StringBuilder()));
+            } else {
+                assertFrame(bytes, text);
+            }
+        } finally {
+            bytes.releaseLast();
+        }
+    }
+
+    private static byte[] modifiedUtf8(String text) throws IOException {
+        ByteArrayOutputStream encoded = new ByteArrayOutputStream();
+        try (DataOutputStream out = new DataOutputStream(encoded)) {
+            out.writeUTF(text);
+        }
+        byte[] frame = encoded.toByteArray();
+        return Arrays.copyOfRange(frame, 2, frame.length);
+    }
+
+    @Test
+    void delimitedReadersPreserveTheirRespectiveDefaults() throws IOException {
+        String text = "A\0Z";
+        for (boolean direct : new boolean[]{false, true}) {
+            Bytes<?> bytes = direct ? Bytes.allocateElasticDirect() : Bytes.allocateElasticOnHeap();
+            try {
+                bytes.write(modifiedUtf8(text));
+                bytes.append(",next");
+                assertThrows(IORuntimeException.class, () -> bytes.parseUtf8(StopCharTesters.COMMA_STOP));
+                bytes.readPosition(0);
+                StringBuilder out = new StringBuilder();
+                StopCharsTester comma = (current, next) -> current == ',';
+                if (Boolean.getBoolean("bytes.utf8.rejectOverlong")) {
+                    assertThrows(UTFDataFormatException.class, () -> bytes.parseUtf8(out, comma));
+                } else {
+                    bytes.parseUtf8(out, comma);
+                    assertEquals(text, out.toString());
+                    assertEquals('n', bytes.peekUnsignedByte());
+                }
+            } finally {
+                bytes.releaseLast();
+            }
+        }
+    }
+
+    @Test
+    void standardUtf8RoundTripsInBothModes() {
+        String text = "A\0\u00e9\ud83d\ude00Z";
+        for (boolean direct : new boolean[]{false, true}) {
+            Bytes<?> bytes = direct ? Bytes.allocateElasticDirect() : Bytes.allocateElasticOnHeap();
+            try {
+                writeFrame(bytes, text.getBytes(StandardCharsets.UTF_8));
+                assertFrame(bytes, text);
+            } finally {
+                bytes.releaseLast();
+            }
+        }
+    }
+
+    private static void writeFrame(Bytes<?> bytes, byte[] utf) {
+        bytes.writeStopBit(utf.length);
+        bytes.write(utf);
+        bytes.writeUnsignedByte(42);
+    }
+
+    private static void assertFrame(Bytes<?> bytes, String text) {
+        StringBuilder dest = new StringBuilder();
+        assertEquals(bytes.writePosition() - 1, bytes.readUtf8(0, dest));
+        assertEquals(text, dest.toString());
+        assertTrue(bytes.compareUtf8(0, text));
+        assertEquals(0L, bytes.readPosition());
+        assertEquals(text, bytes.readUtf8());
+        assertEquals(42, bytes.readUnsignedByte());
+        bytes.readPosition(0);
+        assertTrue(bytes.readUtf8(dest));
+        assertEquals(text, dest.toString());
+        assertEquals(42, bytes.readUnsignedByte());
+    }
+}
