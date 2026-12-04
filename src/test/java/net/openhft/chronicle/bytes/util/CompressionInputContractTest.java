@@ -5,14 +5,38 @@ package net.openhft.chronicle.bytes.util;
 
 import net.openhft.chronicle.bytes.Bytes;
 import net.openhft.chronicle.bytes.BytesTestCommon;
+import net.openhft.chronicle.core.io.IORuntimeException;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.nio.BufferOverflowException;
 import java.util.Arrays;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class CompressionInputContractTest extends BytesTestCommon {
+    @Test
+    void gzipHeaderFailureReportsIoRuntimeExceptionWithIoCause() {
+        for (byte[] input : new byte[][]{new byte[0], {1, 2, 3}}) {
+            IORuntimeException arrayFailure = assertThrows(IORuntimeException.class,
+                    () -> Compressions.GZIP.uncompress(input));
+            assertTrue(arrayFailure.getCause() instanceof IOException);
+
+            Bytes<?> source = Bytes.wrapForRead(input);
+            Bytes<?> destination = Bytes.allocateElasticOnHeap();
+            try {
+                IORuntimeException streamFailure = assertThrows(IORuntimeException.class,
+                        () -> Compressions.GZIP.uncompress(source, destination));
+                assertTrue(streamFailure.getCause() instanceof IOException);
+            } finally {
+                source.releaseLast();
+                destination.releaseLast();
+            }
+        }
+        byte[] good = {1, 2, 3};
+        assertArrayEquals(good, Compressions.GZIP.uncompress(Compressions.GZIP.compress(good)));
+    }
+
     @Test
     void shortBinaryDestinationRetainsBothCursorsAndEveryByte() {
         for (boolean compress : new boolean[]{false, true}) {

@@ -184,7 +184,7 @@ public enum Compressions implements Compression {
             try {
                 return new GZIPInputStream(input);
             } catch (IOException e) {
-                throw new AssertionError(e);
+                throw new IORuntimeException(e);
             }
         }
 
