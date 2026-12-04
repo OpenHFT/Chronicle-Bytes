@@ -94,6 +94,55 @@ class ModifiedUtf8ReadPolicyTest {
         }
     }
 
+    @Test
+    void negativeComparisonLengthsRetainTheirReleasedMeaning() {
+        for (boolean direct : new boolean[]{false, true}) {
+            Bytes<?> bytes = direct ? Bytes.allocateElasticDirect() : Bytes.allocateElasticOnHeap();
+            try {
+                for (long length : new long[]{-1, -2, -300}) {
+                    bytes.clear();
+                    bytes.writeByte((byte) 'x');
+                    bytes.writeStopBit(length);
+                    bytes.writeByte((byte) 'z');
+                    assertEquals(length == -1, bytes.compareUtf8(1, null));
+                    assertFalse(bytes.compareUtf8(1, ""));
+                    assertFalse(bytes.compareUtf8(1, "z"));
+                    assertEquals(0L, bytes.readPosition());
+                    assertEquals('z', bytes.readUnsignedByte(bytes.writePosition() - 1));
+                }
+            } finally {
+                bytes.releaseLast();
+            }
+        }
+    }
+
+    @Test
+    void twoArgumentDelimiterReceivesCodePointAndRawLookahead() throws IOException {
+        for (boolean direct : new boolean[]{false, true}) {
+            Bytes<?> bytes = direct ? Bytes.allocateElasticDirect() : Bytes.allocateElasticOnHeap();
+            try {
+                bytes.write("\ud83d\ude00\u00e9".getBytes(StandardCharsets.UTF_8));
+                StringBuilder value = new StringBuilder();
+                int[] calls = {0};
+                bytes.parseUtf8(value, (current, next) -> {
+                    if (calls[0]++ == 0) {
+                        assertEquals(0x1f600, current);
+                        assertEquals(0xc3, next);
+                    } else {
+                        assertEquals(0xe9, current);
+                        assertEquals(-1, next);
+                    }
+                    return false;
+                });
+                assertEquals(2, calls[0]);
+                assertEquals("\ud83d\ude00\u00e9", value.toString());
+                assertEquals(0L, bytes.readRemaining());
+            } finally {
+                bytes.releaseLast();
+            }
+        }
+    }
+
     private static void writeFrame(Bytes<?> bytes, byte[] utf) {
         bytes.writeStopBit(utf.length);
         bytes.write(utf);

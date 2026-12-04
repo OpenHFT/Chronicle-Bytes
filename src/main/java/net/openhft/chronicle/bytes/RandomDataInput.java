@@ -592,7 +592,8 @@ public interface RandomDataInput extends RandomCommon {
     /**
      * Compares the UTF-8 encoded char sequence, written in this {@code RandomDataInput} at the
      * given offset, with the given char sequence. Returns {@code true}, if they are equal. Both
-     * char sequences (encoded in bytes and the given) may be {@code null}.
+     * char sequences (encoded in bytes and the given) may be {@code null}. A stored length of
+     * {@code -1} matches a null sequence. Other negative lengths return {@code false}.
      *
      * @param offset the offset in this {@code RandomDataInput} where the char sequence to compare
      *               is written

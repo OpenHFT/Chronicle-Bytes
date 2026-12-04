@@ -647,8 +647,8 @@ enum BytesInternal {
                 utfLen = ~utfLen;
             }
         }
-        if (utfLen == -1)
-            return other == null;
+        if (utfLen < 0)
+            return utfLen == -1 && other == null;
         return other != null && compareUtf8(input, offset, utfLen, other);
     }
 
