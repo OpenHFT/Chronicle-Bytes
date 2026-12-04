@@ -56,6 +56,8 @@ public enum Compressions implements Compression {
 
         /**
          * Copies data from the input BytesIn to the output BytesOut without any compression.
+         * Requires space for all remaining input bytes; a short destination throws
+         * {@link BufferOverflowException} without modifying its contents or write position.
          *
          * @param from the input BytesIn
          * @param to   the output BytesOut
@@ -70,6 +72,8 @@ public enum Compressions implements Compression {
 
         /**
          * Copies data from the input BytesIn to the output BytesOut without any decompression.
+         * Requires space for all remaining input bytes; a short destination throws
+         * {@link BufferOverflowException} without modifying its contents or write position.
          *
          * @param from the input BytesIn
          * @param to   the output BytesOut
@@ -84,6 +88,8 @@ public enum Compressions implements Compression {
 
         /**
          * Copies data from the input BytesIn to the output BytesOut without any changes.
+         * Checks the full remaining input length before growing or writing to {@code to} so a short
+         * destination retains its contents and write position.
          *
          * @param from the input BytesIn
          * @param to   the output BytesOut
@@ -92,6 +98,10 @@ public enum Compressions implements Compression {
          * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way
          */
         private void copy(@NotNull BytesIn<?> from, @NotNull BytesOut<?> to) throws IllegalStateException, BufferOverflowException {
+            long length = from.readRemaining();
+            if (length > to.writeRemaining())
+                throw new BufferOverflowException();
+            to.ensureCapacity(to.writePosition() + length);
             long copied = from.copyTo((BytesStore) to);
             to.writeSkip(copied);
         }

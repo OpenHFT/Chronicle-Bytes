@@ -24,7 +24,9 @@ public interface Compression {
 
     /**
      * Compresses {@code uncompressed} into {@code compressed} using the named algorithm.
-     * Unrecognised names cause a fall back to {@link Compressions#Binary} which performs no compression.
+     * Unrecognised names cause a fall back to {@link Compressions#Binary}, which performs no compression;
+     * that binary fallback requires space for all remaining input bytes and leaves a short destination's
+     * contents and write position unchanged.
      * Supported aliases are {@code "lzw"} and {@code "gzip"}.
      *
      * @param cs           the algorithm name, must not be {@code null}
