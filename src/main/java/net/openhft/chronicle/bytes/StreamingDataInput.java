@@ -525,9 +525,13 @@ public interface StreamingDataInput<S extends StreamingDataInput<S>> extends Str
     /**
      * Reads a UTF-8 string preceded by its stop-bit encoded byte length.
      * A length of -1 represents {@code null}.
+     * <p>
+     * If no bytes remain, this returns an empty string and does not move the read position;
+     * it does not throw. A loop such as {@code while ((s = in.readUtf8()) != null)} therefore
+     * never ends: check {@code readRemaining() > 0} instead.
      *
-     * @return a Unicode string or {@code null} if {@code writeUtf8(null)} was called
-     * @throws BufferUnderflowException    If there's not enough data to read
+     * @return a Unicode string, {@code null} if {@code writeUtf8(null)} was called, or {@code ""} at end of input
+     * @throws BufferUnderflowException    if an encoded length or its payload is incomplete
      * @throws IORuntimeException          If an IO error occurs
      * @throws ClosedIllegalStateException If the resource has been released or closed.
      * @throws ArithmeticException         If numeric overflow or underflow occurs
@@ -540,9 +544,12 @@ public interface StreamingDataInput<S extends StreamingDataInput<S>> extends Str
 
     /**
      * Reads an 8-bit encoded string from the input stream.
+     * <p>
+     * If no bytes remain, this returns an empty string and does not move the read position;
+     * it does not throw.
      *
-     * @return an 8-bit string or {@code null} if {@code write8bit(null)} was called
-     * @throws BufferUnderflowException    If there's not enough data to read
+     * @return an 8-bit string, {@code null} if {@code write8bit(null)} was called, or {@code ""} at end of input
+     * @throws BufferUnderflowException    if an encoded length or its payload is incomplete
      * @throws IORuntimeException          If an IO error occurs
      * @throws ClosedIllegalStateException If the resource has been released or closed.
      * @throws ArithmeticException         If numeric overflow or underflow occurs
@@ -554,13 +561,14 @@ public interface StreamingDataInput<S extends StreamingDataInput<S>> extends Str
     }
 
     /**
-     * Reads a UTF-8 encoded string from the input stream and appends it to the provided appendable.
+     * Reads a UTF-8 encoded string from the input stream into the provided appendable, clearing it first.
      * This method is similar to {@code readUtf8()}, except it populates a provided appendable instead of creating a new string.
      *
-     * @param sb the appendable to which the read string will be appended
-     * @return {@code true} if there was a String, or {@code false} if it was {@code null}
+     * @param sb the appendable to clear and fill with the decoded string
+     * @return {@code true} if there was a String, or {@code false} if it was {@code null}.
+     * If no bytes remain, the destination is left empty and {@code true} is returned without throwing.
      * @throws IORuntimeException          If an IO error occurs
-     * @throws BufferUnderflowException    If there's not enough data to read
+     * @throws BufferUnderflowException    if an encoded length or its payload is incomplete
      * @throws ArithmeticException         If numeric overflow or underflow occurs
      * @throws ClosedIllegalStateException If the resource has been released or closed.
      * @throws IllegalArgumentException    If the appendable does not allow setting length
@@ -581,13 +589,14 @@ public interface StreamingDataInput<S extends StreamingDataInput<S>> extends Str
     }
 
     /**
-     * Reads a UTF-8 encoded string from the input stream and appends it to the provided Bytes.
+     * Reads a UTF-8 encoded string from the input stream into the provided Bytes, clearing it first.
      * This method is similar to {@code readUtf8()}, except it populates a provided Bytes instance instead of creating a new string.
      *
-     * @param sb the Bytes instance to which the read string will be appended
-     * @return {@code true} if there was a String, or {@code false} if it was {@code null}
+     * @param sb the Bytes instance to clear and fill with the decoded string
+     * @return {@code true} if there was a String, or {@code false} if it was {@code null}.
+     * If no bytes remain, the destination is left empty and {@code true} is returned without throwing.
      * @throws IORuntimeException             If an IO error occurs
-     * @throws BufferUnderflowException       If there's not enough data to read
+     * @throws BufferUnderflowException       if an encoded length or its payload is incomplete
      * @throws ArithmeticException            If numeric overflow or underflow occurs
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way
@@ -607,13 +616,14 @@ public interface StreamingDataInput<S extends StreamingDataInput<S>> extends Str
     }
 
     /**
-     * Reads a UTF-8 encoded string from the input stream and appends it to the provided StringBuilder.
+     * Reads a UTF-8 encoded string from the input stream into the provided StringBuilder, clearing it first.
      * This method is similar to {@code readUtf8()}, except it populates a provided StringBuilder instead of creating a new string.
      *
-     * @param sb the StringBuilder to which the read string will be appended
-     * @return {@code true} if there was a String, or {@code false} if it was {@code null}
+     * @param sb the StringBuilder to clear and fill with the decoded string
+     * @return {@code true} if there was a String, or {@code false} if it was {@code null}.
+     * If no bytes remain, the destination is left empty and {@code true} is returned without throwing.
      * @throws IORuntimeException             If an IO error occurs
-     * @throws BufferUnderflowException       If there's not enough data to read
+     * @throws BufferUnderflowException       if an encoded length or its payload is incomplete
      * @throws ArithmeticException            If numeric overflow or underflow occurs
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way
@@ -636,9 +646,10 @@ public interface StreamingDataInput<S extends StreamingDataInput<S>> extends Str
      * Reads an 8-bit encoded string into the cleared destination. If the payload is incomplete,
      * the destination is empty and the input is positioned after the length prefix.
      *
-     * @param b the Bytes instance to which the read string will be appended
-     * @return {@code true} if there was a String, or {@code false} if it was {@code null}
-     * @throws BufferUnderflowException    If there's not enough data to read
+     * @param b the Bytes instance to clear and fill with the decoded string
+     * @return {@code true} if there was a String, or {@code false} if it was {@code null}.
+     * If no bytes remain, the destination is left empty and {@code true} is returned without throwing.
+     * @throws BufferUnderflowException    if an encoded length or its payload is incomplete
      * @throws ArithmeticException         If numeric overflow or underflow occurs
      * @throws BufferOverflowException     If the buffer is full
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
@@ -669,12 +680,13 @@ public interface StreamingDataInput<S extends StreamingDataInput<S>> extends Str
     }
 
     /**
-     * Reads an 8-bit encoded string from the input stream and appends it to the provided StringBuilder.
+     * Reads an 8-bit encoded string from the input stream into the provided StringBuilder, clearing it first.
      *
-     * @param sb the StringBuilder to which the read string will be appended
-     * @return {@code true} if there was a String, or {@code false} if it was {@code null}
+     * @param sb the StringBuilder to clear and fill with the decoded string
+     * @return {@code true} if there was a String, or {@code false} if it was {@code null}.
+     * If no bytes remain, the destination is left empty and {@code true} is returned without throwing.
      * @throws IORuntimeException             If an IO error occurs
-     * @throws BufferUnderflowException       If there's not enough data to read
+     * @throws BufferUnderflowException       if an encoded length or its payload is incomplete
      * @throws ArithmeticException            If numeric overflow or underflow occurs
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way
