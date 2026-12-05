@@ -278,7 +278,8 @@ public class NativeBytesStore<U>
      * once on entry to check this receiver store. Callers must hold reservations on all participating stores
      * (including any source store passed to {@code write8bit}) for the duration of the operation.
      */
-    private Memory memoryOrThrow()
+    @NotNull
+    public final Memory memoryOrThrow()
             throws ClosedIllegalStateException {
         final Memory mem = this.memory;
         if (mem == null)
