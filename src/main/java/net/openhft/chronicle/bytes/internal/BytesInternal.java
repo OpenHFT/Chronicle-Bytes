@@ -107,6 +107,9 @@ enum BytesInternal {
 
     private static final MethodHandle VECTORIZED_MISMATCH_METHOD_HANDLE;
     private static final ThreadLocal<byte[]> BYTE_ARRAY_TL = ThreadLocal.withInitial(() -> new byte[20]);
+    private static final long MAX_EXACT_DOUBLE_MANTISSA = (1L << 53) - 1;
+    private static final int MAX_EXACT_DOUBLE_EXPONENT = 22;
+    private static final int MAX_FAST_EXPONENT_LENGTH = 9;
 
     static {
         try {
@@ -3197,15 +3200,15 @@ enum BytesInternal {
     /**
      * Parse a decimal (or {@code NaN}/{@code Infinity}) from the input as a double.
      * <p>
-     * <b>Accuracy.</b> The decimal is accumulated and handed to
-     * {@link net.openhft.chronicle.core.Maths#asDouble(long, int, boolean, int)}, which is
-     * <em>correctly-rounded</em> (bit-identical to {@link Double#parseDouble(String)}) for the common
-     * realistic range: any value of up to 15 significant digits with a decimal exponent within
-     * &plusmn;22 &mdash; e.g. every finite magnitude in {@code [1e-8, 1e15)}, and modest-precision
-     * values up to {@code 1e22}. Extreme inputs &mdash; 16&ndash;17 significant-digit (full precision)
-     * mantissas, magnitudes below ~{@code 1e-8}, or very large full-precision values &mdash; may read
-     * back up to 1 ULP (2 ULP at the most extreme exponents) from correctly-rounded. See
-     * {@code Maths.asDouble} for the precise domain and rationale.
+     * <b>Accuracy.</b> Common decimals whose accumulated significand fits exactly in IEEE 754
+     * {@code double} ({@code <= 2^53 - 1}, up to 15 significant digits) with a net decimal exponent
+     * in {@code [-22, 22]} take the allocation-free Clinger fast path through
+     * {@link net.openhft.chronicle.core.Maths#asDouble(long, int, boolean, int)}, where a single
+     * IEEE 754 multiply or divide is correctly rounded. All other standard decimal spellings
+     * (longer significands, exponents outside {@code [-22, 22]}, subnormals, and rounding
+     * boundaries) delegate to {@link Double#parseDouble(String)} over the consumed token so that
+     * every standard finite decimal parses bit-identically to {@code Double.parseDouble}.
+     * Nonstandard legacy tokens fall back to {@code Maths.asDouble}.
      */
     public static double parseDouble(@NotNull StreamingDataInput in)
             throws BufferUnderflowException, ClosedIllegalStateException {
@@ -3223,6 +3226,7 @@ enum BytesInternal {
                 in.readSkip(1);
         }
 
+        final long tokenStart = in.readPosition();
         try {
             switch (ch) {
                 case 'N':
@@ -3249,6 +3253,7 @@ enum BytesInternal {
                     // do nothing
             }
             int tens = 0;
+            long expLen = 0;
             while (in.readRemaining() > 0) {
                 ch = in.readUnsignedByte() & 0xFF;
                 if (ch >= '0' && ch <= '9') {
@@ -3266,7 +3271,9 @@ enum BytesInternal {
                     decimalPlaces = 0;
 
                 } else if (ch == 'E' || ch == 'e') {
+                    long expStart = in.readPosition();
                     tens = STRICT_DECIMAL_TOKENS ? readDecimalExponent(in) : (int) parseLong(in, false);
+                    expLen = in.readPosition() - expStart;
                     break;
 
                 } else {
@@ -3281,13 +3288,94 @@ enum BytesInternal {
             if (decimalPlaces < 0)
                 decimalPlaces = 0;
 
-            decimalPlaces = decimalPlaces - tens;
+            final long netDecimalPlaces = (long) decimalPlaces - tens;
+            decimalPlaces = (int) netDecimalPlaces;
 
-            return Maths.asDouble(value, exp, negative, decimalPlaces);
+            if (exp == 0) {
+                if (value == 0)
+                    return negative ? -0.0 : 0.0;
+                if (value <= MAX_EXACT_DOUBLE_MANTISSA
+                        && netDecimalPlaces >= -MAX_EXACT_DOUBLE_EXPONENT
+                        && netDecimalPlaces <= MAX_EXACT_DOUBLE_EXPONENT
+                        && expLen <= MAX_FAST_EXPONENT_LENGTH) {
+                    return Maths.asDouble(value, 0, negative, decimalPlaces);
+                }
+            }
+
+            return parseDoubleExact(in, tokenStart, in.readPosition(), value, exp, negative, decimalPlaces);
         } finally {
             final ByteStringParser bsp = (ByteStringParser) in;
             bsp.lastDecimalPlaces(decimalPlaces);
             bsp.lastNumberHadDigits(digits);
+        }
+    }
+
+    private static double parseDoubleExact(
+            StreamingDataInput in, long start, long end,
+            long value, int exp, boolean negative, int decimalPlaces) {
+        long len = end - start;
+        if (len <= 0 || len > Integer.MAX_VALUE)
+            return Maths.asDouble(value, exp, negative, decimalPlaces);
+
+        try {
+            in.readPosition(start);
+            StringBuilder token = new StringBuilder((int) Math.min(len, 64));
+            boolean seenExp = false;
+            boolean seenExpSign = false;
+            boolean seenExpDigit = false;
+            boolean seenDot = false;
+            boolean seenDigit = false;
+
+            int first = in.readUnsignedByte();
+            if (first == '-' || first == '+') {
+                token.append((char) first);
+            } else {
+                in.readPosition(start);
+            }
+
+            while (in.readPosition() < end) {
+                int ch = in.readUnsignedByte();
+                if (!seenExp) {
+                    if (ch >= '0' && ch <= '9') {
+                        token.append((char) ch);
+                        seenDigit = true;
+                    } else if (ch == '.') {
+                        if (seenDot)
+                            return Maths.asDouble(value, exp, negative, decimalPlaces);
+                        seenDot = true;
+                        token.append('.');
+                    } else if (ch == 'e' || ch == 'E') {
+                        seenExp = true;
+                        token.append((char) ch);
+                    } else {
+                        if (in.readPosition() != end)
+                            return Maths.asDouble(value, exp, negative, decimalPlaces);
+                        break;
+                    }
+                } else {
+                    if (ch >= '0' && ch <= '9') {
+                        token.append((char) ch);
+                        seenExpDigit = true;
+                    } else if (ch == '_') {
+                        continue;
+                    } else if ((ch == '-' || ch == '+') && !seenExpSign && !seenExpDigit) {
+                        seenExpSign = true;
+                        token.append((char) ch);
+                    } else {
+                        if (in.readPosition() != end || !seenExpDigit)
+                            return Maths.asDouble(value, exp, negative, decimalPlaces);
+                        break;
+                    }
+                }
+            }
+            if (!seenDigit || (seenExp && !seenExpDigit))
+                return Maths.asDouble(value, exp, negative, decimalPlaces);
+
+            return Double.parseDouble(token.toString());
+        } catch (NumberFormatException ignored) {
+            return Maths.asDouble(value, exp, negative, decimalPlaces);
+        } finally {
+            in.readPosition(end);
         }
     }
 
