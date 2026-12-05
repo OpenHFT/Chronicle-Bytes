@@ -1025,51 +1025,30 @@ public interface StreamingDataOutput<S extends StreamingDataOutput<S>> extends S
 
     /**
      * Appends a UTF-8 encoded byte array to this output stream, taking into account the provided offset and length.
+     * <p>
+     * The bytes are already UTF-8 encoded, so they are copied unchanged and in order: exactly {@code length} bytes
+     * starting at {@code offset}. No validation or transcoding is performed; a multi-byte sequence cut off by the end
+     * of the range is copied as-is.
      *
      * @param bytes  The byte array to be appended.
      * @param offset The offset from which to start writing the byte array.
      * @param length The length of the byte array to write.
      * @return The current StreamingDataOutput instance.
-     * @throws BufferOverflowException        If there is not enough space left in the output stream.
+     * @throws IllegalArgumentException       If the source offset or length is negative.
+     * @throws BufferOverflowException        If the source range exceeds the array, or the destination is too small.
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way
+     * @see #write(byte[], int, int)
      */
     @Java9
     @NotNull
     default S appendUtf8(final byte[] bytes, @NonNegative int offset, @NonNegative int length)
             throws BufferOverflowException, ClosedIllegalStateException, ThreadingIllegalStateException {
-        for (int i = 0; i < length; i++) {
-            int b = bytes[offset + i] & 0xFF; // unsigned byte
-
-            if (b >= 0xF0) {
-                int b2 = bytes[offset + i + 1] & 0xFF; // unsigned byte
-                int b3 = bytes[offset + i + 2] & 0xFF; // unsigned byte
-                int b4 = bytes[offset + i + 3] & 0xFF; // unsigned byte
-                this.writeByte((byte) b4);
-                this.writeByte((byte) b3);
-                this.writeByte((byte) b2);
-                this.writeByte((byte) b);
-
-                i += 3;
-            } else if (b >= 0xE0) {
-                int b2 = bytes[offset + i + 1] & 0xFF; // unsigned byte
-                int b3 = bytes[offset + i + 2] & 0xFF; // unsigned byte
-                this.writeByte((byte) b3);
-                this.writeByte((byte) b2);
-                this.writeByte((byte) b);
-
-                i += 2;
-            } else if (b >= 0xC0) {
-                int b2 = bytes[offset + i + 1] & 0xFF; // unsigned byte
-                this.writeByte((byte) b2);
-                this.writeByte((byte) b);
-
-                i += 1;
-            } else {
-                this.writeByte((byte) b);
-            }
-        }
-        return (S) this;
+        requireNonNegative(offset);
+        requireNonNegative(length);
+        if (offset > bytes.length - length)
+            throw new BufferOverflowException();
+        return write(bytes, offset, length);
     }
 
     /**
