@@ -638,6 +638,8 @@ public class ChunkedMappedBytes extends CommonMappedBytes {
     @Override
     public int peekVolatileInt()
             throws ClosedIllegalStateException, ThreadingIllegalStateException {
+        if (isClosed())
+            throwExceptionIfClosed();
 
         BytesStore<?, ?> bytesStore = this.bytesStore;
         if (!bytesStore.inside(readPosition, Integer.BYTES)) {
@@ -649,7 +651,7 @@ public class ChunkedMappedBytes extends CommonMappedBytes {
         }
         MappedBytesStore mbs = (MappedBytesStore) bytesStore;
         long address = mbs.address + mbs.translate(readPosition);
-        @Nullable Memory memory = mbs.memory;
+        final Memory memory = mbs.memoryOrThrow();
 
         return memory.readVolatileInt(address);
     }

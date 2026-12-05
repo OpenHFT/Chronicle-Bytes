@@ -10,7 +10,6 @@ import net.openhft.chronicle.core.Memory;
 import net.openhft.chronicle.core.UnsafeMemory;
 import net.openhft.chronicle.core.annotation.NonNegative;
 import net.openhft.chronicle.core.io.IORuntimeException;
-import net.openhft.chronicle.core.util.ObjectUtils;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -192,14 +191,15 @@ public class SingleMappedBytes extends CommonMappedBytes {
     @Override
     public int peekVolatileInt()
             throws IllegalStateException {
+        if (isClosed())
+            throwExceptionIfClosed();
 
         @Nullable final MappedBytesStore bytesStore = (MappedBytesStore) (BytesStore<?, Void>) this.bytesStore;
         long address = bytesStore.address + bytesStore.translate(readPosition);
-        @Nullable Memory memory = bytesStore.memory;
+        final Memory memory = bytesStore.memoryOrThrow();
 
         // are we inside a cache line?
         if ((address & 63) <= 60) {
-            ObjectUtils.requireNonNull(memory);
             UnsafeMemory.unsafeLoadFence();
             return UnsafeMemory.unsafeGetInt(address);
         } else {
