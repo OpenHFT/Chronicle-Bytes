@@ -602,7 +602,8 @@ enum BytesInternal {
      * @param input      the source of bytes
      * @param offset     position within the input to start reading
      * @param appendable destination for the characters
-     * @param utf        length represents a UTF-8 byte count
+     * @param utf        must be {@code true}: only UTF-8 is supported. {@code false} fails an assertion when
+     *                   assertions are enabled and is otherwise ignored; there is no ISO-8859-1 mode
      * @param length     number of UTF-8 bytes to parse
      * @throws UTFDataFormatRuntimeException if invalid UTF-8 is found
      * @throws BufferUnderflowException      if the length exceeds the readable bytes
@@ -923,12 +924,14 @@ enum BytesInternal {
                 throw bue;
             }
             long readPosition = bytes.readPosition();
-            sb.ensureCapacity(utflen);
+            // append to what sb already holds, as parseUtf81 does on the heap path
+            final int start = sb.length();
+            sb.ensureCapacity(start + utflen);
 
-            int count = calculateCount(bytes, sb, utflen, readPosition);
+            int count = calculateCount(bytes, sb, start, utflen, readPosition);
 
             bytes.readSkip(count);
-            setCount(sb, count);
+            setCount(sb, start + count);
             if (count < utflen) {
                 final long rp0 = bytes.readPosition();
                 parseUtf82Guarded(bytes, sb, utf, utflen, count, rp0);
@@ -947,15 +950,15 @@ enum BytesInternal {
         }
     }
 
-    private static int calculateCount(@NotNull Bytes<?> bytes, @NotNull StringBuilder sb, @NonNegative int utflen, @NonNegative long readPosition) throws ClosedIllegalStateException {
+    private static int calculateCount(@NotNull Bytes<?> bytes, @NotNull StringBuilder sb, @NonNegative int start, @NonNegative int utflen, @NonNegative long readPosition) throws ClosedIllegalStateException {
         int count = 0;
         if (Jvm.isJava9Plus()) {
-            sb.setLength(utflen);
+            sb.setLength(start + utflen);
             while (count < utflen) {
                 byte c = bytes.readByte(readPosition + count);
                 if (c < 0)
                     break;
-                sb.setCharAt(count++, (char) c); // This is not as fast as it could be.
+                sb.setCharAt(start + count++, (char) c); // This is not as fast as it could be.
             }
         } else {
             final char[] chars = extractChars(sb);
@@ -963,7 +966,7 @@ enum BytesInternal {
                 int c = bytes.readByte(readPosition + count);
                 if (c < 0)
                     break;
-                chars[count++] = (char) c;
+                chars[start + count++] = (char) c;
             }
         }
         return count;
@@ -978,16 +981,18 @@ enum BytesInternal {
             checkAbsoluteTextRange(bytes, offset, utflen);
             long address = bytes.address + bytes.translate(offset);
             Memory memory = bytes.memory;
-            sb.ensureCapacity(utflen);
+            // append to what sb already holds, as parseUtf81 does on the heap path
+            final int start = sb.length();
+            sb.ensureCapacity(start + utflen);
             int count = 0;
 
             if (Jvm.isJava9Plus()) {
-                sb.setLength(utflen);
+                sb.setLength(start + utflen);
                 while (count < utflen) {
                     byte c = memory.readByte(address + count);
                     if (c < 0)
                         break;
-                    sb.setCharAt(count++, (char) c);
+                    sb.setCharAt(start + count++, (char) c);
                 }
             } else {
                 char[] chars = extractChars(sb);
@@ -995,10 +1000,10 @@ enum BytesInternal {
                     int c = memory.readByte(address + count);
                     if (c < 0)
                         break;
-                    chars[count++] = (char) c;
+                    chars[start + count++] = (char) c;
                 }
             }
-            setCount(sb, count);
+            setCount(sb, start + count);
             if (count < utflen)
                 parseUtf82(bytes, offset + count, offset + utflen, sb, utflen);
             assert bytes.memory != null;

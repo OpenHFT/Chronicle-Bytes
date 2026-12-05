@@ -55,10 +55,13 @@ public enum AppendableUtil {
     }
 
     /**
-     * Decodes {@code length} bytes from {@code bs} as either UTF-8 or ISO-8859-1
-     * and appends the text to {@code sb}.
+     * Decodes {@code length} bytes from {@code bs}, starting at its read position, as UTF-8
+     * and appends the text to {@code sb}. Existing content of {@code sb} is kept for heap and
+     * direct stores alike. The read position of {@code bs} is not changed.
      *
-     * @param utf when {@code true} treat the bytes as UTF-8, otherwise ISO-8859-1
+     * @param utf must be {@code true}: only UTF-8 is supported. {@code false} fails an assertion
+     *            when assertions are enabled and is otherwise ignored, so the bytes are still
+     *            decoded as UTF-8; there is no ISO-8859-1 mode
      * @throws UTFDataFormatRuntimeException if the data is malformed UTF-8
      */
     public static void parseUtf8(@NotNull BytesStore<?, ?> bs, StringBuilder sb, boolean utf, @NonNegative int length)
