@@ -226,6 +226,9 @@ public interface ByteStringParser<B extends ByteStringParser<B>> extends Streami
      * {@code 0xFFFFFFFFFFFFFFFF} is {@code -1}.
      *
      * @return the parsed long.
+     * @throws IORuntimeException             If {@code bytes.strictDecimalTokens} is enabled and a decimal field
+     *                                        contains an interior sign or repeated decimal point; the malformed
+     *                                        numeric token is consumed and its separator remains unread.
      * @throws BufferUnderflowException       If there is insufficient data.
      * @throws ArithmeticException            If the number is outside the range of a long. The read position is then
      *                                        left inside the number.
@@ -243,8 +246,14 @@ public interface ByteStringParser<B extends ByteStringParser<B>> extends Streami
      * of {@link #parseDouble()} to long).
      * Input with no digits, including empty input or a sign alone, gives 0 with {@link #lastNumberHadDigits()} false.
      *
+     * When {@code bytes.strictDecimalTokens} is enabled, an exponent sign applies only immediately after
+     * the exponent marker, and interior signs, duplicate exponent signs or repeated decimal points fail.
+     *
      * @return the parsed long.
-     * @throws IORuntimeException             If the parsed value corresponds to a fractional number or to a number outside the long's range.
+     * @throws IORuntimeException             If the parsed value corresponds to a fractional number or to a number
+     *                                        outside the long's range, or if {@code bytes.strictDecimalTokens} is
+     *                                        enabled and the decimal token is malformed (consuming the malformed token
+     *                                        and leaving its separator unread).
      * @throws BufferUnderflowException       If there is insufficient data.
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way.
@@ -258,7 +267,12 @@ public interface ByteStringParser<B extends ByteStringParser<B>> extends Streami
      * Parses text from the byte string as a floating-point number. The terminating character is consumed.
      * The number of decimal places can be retrieved with {@code lastDecimalPlaces()}.
      *
+     * When {@code bytes.strictDecimalTokens} is enabled, an exponent sign applies only immediately after
+     * the exponent marker, and interior signs, duplicate exponent signs or repeated decimal points fail.
+     *
      * @return the parsed float, or -0.0 if there were no digits.
+     * @throws IORuntimeException             If {@code bytes.strictDecimalTokens} is enabled and the decimal token
+     *                                        is malformed; the malformed token is consumed and its separator remains unread.
      * @throws BufferUnderflowException       If there is insufficient data.
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way.
@@ -274,7 +288,12 @@ public interface ByteStringParser<B extends ByteStringParser<B>> extends Streami
      * {@code NaN} and {@code Infinity} must be followed by a character that is not a letter or digit; any other text,
      * such as {@code No}, is not a number. At least one byte is consumed when any input remains.
      *
+     * When {@code bytes.strictDecimalTokens} is enabled, an exponent sign applies only immediately after
+     * the exponent marker, and interior signs, duplicate exponent signs or repeated decimal points fail.
+     *
      * @return the parsed double, or -0.0 if there were no digits.
+     * @throws IORuntimeException             If {@code bytes.strictDecimalTokens} is enabled and the decimal token
+     *                                        is malformed; the malformed token is consumed and its separator remains unread.
      * @throws BufferUnderflowException       If there is insufficient data.
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way.
@@ -289,6 +308,9 @@ public interface ByteStringParser<B extends ByteStringParser<B>> extends Streami
      * The number of decimal places can be retrieved with {@code lastDecimalPlaces()}.
      *
      * @return the significant digits as a long.
+     * @throws IORuntimeException             If {@code bytes.strictDecimalTokens} is enabled and a decimal field
+     *                                        contains an interior sign or repeated decimal point; the malformed
+     *                                        numeric token is consumed and its separator remains unread.
      * @throws BufferUnderflowException       If there is insufficient data.
      * @throws ArithmeticException            If the significant digits are outside the range of a long.
      * @throws ClosedIllegalStateException    If the resource has been released or closed.

@@ -306,6 +306,9 @@ public interface RandomDataInput extends RandomCommon {
      *
      * @param offset the location from where the long value is read.
      * @return the parsed long value.
+     * @throws IORuntimeException             If {@code bytes.strictDecimalTokens} is enabled and the numeric field
+     *                                        contains an interior sign or malformed fractional part; the read position
+     *                                        is left unchanged.
      * @throws BufferUnderflowException       If the offset is beyond the limits of the byte source.
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way

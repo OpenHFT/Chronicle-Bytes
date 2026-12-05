@@ -101,6 +101,7 @@ enum BytesInternal {
     private static final long MIN_VALUE_DIVIDE_10 = Long.MIN_VALUE / 10;
     private static final ThreadLocal<DateCache> dateCacheTL = new ThreadLocal<>();
     public static final boolean REJECT_OVERLONG_UTF8 = Jvm.getBoolean("bytes.utf8.rejectOverlong");
+    public static final boolean STRICT_DECIMAL_TOKENS = Jvm.getBoolean("bytes.strictDecimalTokens");
     private static final int MAX_STRING_LEN = Jvm.getInteger("bytes.max-string-len", 128 * 1024);
     private static final int NEG_ONE = ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN ? 0x80 : 0x8000;
 
@@ -3020,14 +3021,20 @@ enum BytesInternal {
                     digits = true;
 
                 } else if (ch == '.') {
-                    if (decimalPlaces < 0)
+                    if (decimalPlaces >= 0) {
+                        if (STRICT_DECIMAL_TOKENS)
+                            throw malformedDecimal(in);
+                    } else {
                         decimalPlaces = 0;
+                    }
 
                 } else if (ch == 'E' || ch == 'e') {
-                    tens = Math.addExact(tens, parseFlexibleExponent(in));
+                    tens = Math.addExact(tens, STRICT_DECIMAL_TOKENS ? readDecimalExponent(in) : parseFlexibleExponent(in));
                     break;
 
                 } else {
+                    if (STRICT_DECIMAL_TOKENS)
+                        rejectInteriorSign(in, ch, digits);
                     break;
 
                 }
@@ -3254,13 +3261,17 @@ enum BytesInternal {
                     digits = true;
 
                 } else if (ch == '.') {
+                    if (STRICT_DECIMAL_TOKENS && decimalPlaces >= 0)
+                        throw malformedDecimal(in);
                     decimalPlaces = 0;
 
                 } else if (ch == 'E' || ch == 'e') {
-                    tens = (int) parseLong(in, false);
+                    tens = STRICT_DECIMAL_TOKENS ? readDecimalExponent(in) : (int) parseLong(in, false);
                     break;
 
                 } else {
+                    if (STRICT_DECIMAL_TOKENS)
+                        rejectInteriorSign(in, ch, digits);
                     break;
 
                 }
@@ -3335,27 +3346,33 @@ enum BytesInternal {
                 return parseLongHexaDecimal(in, checkOverflow);
             }
         }
-        while (in.readRemaining() > 0) {
-            b = in.rawReadByte();
-            if ((b - ('0' + Integer.MIN_VALUE)) <= 9 + Integer.MIN_VALUE) {
-                num = appendNegativeDigit(num, b - '0', checkOverflow);
-                digits = true;
-            } else if (b == '-') {
-                negative = true;
-            } else if (b == ']' || b == '}') {
-                in.readSkip(-1);
-                break;
-            } else if (b == '.') {
-                consumeDecimals(in);
-                break;
-            } else if (b == '_' || b == '+') {
-                // ignore
-            } else {
-                break;
+        try {
+            while (in.readRemaining() > 0) {
+                b = in.rawReadByte();
+                if ((b - ('0' + Integer.MIN_VALUE)) <= 9 + Integer.MIN_VALUE) {
+                    num = appendNegativeDigit(num, b - '0', checkOverflow);
+                    digits = true;
+                } else if (b == '-' || b == '+') {
+                    if (STRICT_DECIMAL_TOKENS)
+                        rejectInteriorSign(in, b, digits);
+                    if (b == '-')
+                        negative = true;
+                } else if (b == ']' || b == '}') {
+                    in.readSkip(-1);
+                    break;
+                } else if (b == '.') {
+                    consumeDecimals(in);
+                    break;
+                } else if (b == '_') {
+                    // ignore
+                } else {
+                    break;
+                }
             }
+            return applySign(num, negative, checkOverflow);
+        } finally {
+            ((ByteStringParser) in).lastNumberHadDigits(digits);
         }
-        ((ByteStringParser) in).lastNumberHadDigits(digits);
-        return applySign(num, negative, checkOverflow);
     }
 
     /**
@@ -3425,12 +3442,83 @@ enum BytesInternal {
         return (num << 4) + digit;
     }
 
+    private static int readDecimalExponent(StreamingDataInput in) {
+        int first = in.peekUnsignedByte();
+        boolean digits = false;
+        boolean hasSign = first == '-' || first == '+';
+        boolean negative = first == '-';
+        if (hasSign) {
+            in.readSkip(1);
+        } else {
+            // Retain legacy padding and unsigned hex exponents. A sign after padding cannot set the sign.
+            while (first > 0 && first <= ' ') {
+                in.readSkip(1);
+                first = in.peekUnsignedByte();
+            }
+            if (first == '0') {
+                digits = true;
+                in.readSkip(1);
+                first = in.peekUnsignedByte();
+                if (first == 'x' || first == 'X') {
+                    in.readSkip(1);
+                    return (int) parseLongHexaDecimal(in, false);
+                }
+            }
+        }
+        long magnitude = 0;
+        while (in.readRemaining() > 0) {
+            int ch = in.rawReadByte();
+            if (ch >= '0' && ch <= '9') {
+                magnitude = magnitude * 10 + (ch - '0');
+                digits = true;
+            } else if (ch != '_') {
+                if (ch == ']' || ch == '}') {
+                    in.readSkip(-1);
+                } else if (ch == '.') {
+                    consumeDecimals(in);
+                } else if (ch == '-' || ch == '+') {
+                    if ((hasSign && !digits) || ((hasSign || digits) && in.readRemaining() > 0
+                            && continuesDecimal(in.peekUnsignedByte())))
+                        throw malformedDecimal(in);
+                }
+                break;
+            }
+        }
+        return (int) (negative ? -magnitude : magnitude);
+    }
+
+    private static boolean continuesDecimal(int ch) {
+        return (ch >= '0' && ch <= '9') || ch == '.' || ch == '+' || ch == '-';
+    }
+
+    private static void rejectInteriorSign(StreamingDataInput in, int ch, boolean hadDigits) {
+        if (hadDigits && (ch == '-' || ch == '+') && in.readRemaining() > 0
+                && continuesDecimal(in.peekUnsignedByte()))
+            throw malformedDecimal(in);
+    }
+
+    private static IORuntimeException malformedDecimal(StreamingDataInput in) {
+        // Discard only this numeric token. Its separator belongs to the caller on failure.
+        while (in.readRemaining() > 0) {
+            int ch = in.peekUnsignedByte();
+            if (!continuesDecimal(ch) && ch != '_' && ch != 'e' && ch != 'E')
+                break;
+            in.readSkip(1);
+        }
+        return new IORuntimeException("Interior sign or repeated decimal point in numeric field");
+    }
+
     static void consumeDecimals(@NotNull StreamingDataInput in)
             throws ClosedIllegalStateException {
         int b;
         while (in.readRemaining() > 0) {
             b = in.readUnsignedByte();
             if (b < '0' || b > '9') {
+                if (STRICT_DECIMAL_TOKENS) {
+                    if (b == '.')
+                        throw malformedDecimal(in);
+                    rejectInteriorSign(in, b, true);
+                }
                 break;
             }
         }
@@ -3443,35 +3531,43 @@ enum BytesInternal {
         int decimalPlaces = Integer.MIN_VALUE;
         boolean digits = false;
         boolean first = true;
-        while (in.readRemaining() > 0) {
-            int b = in.readUnsignedByte();
-            if ((b - ('0' + Integer.MIN_VALUE)) <= 9 + Integer.MIN_VALUE) {
-                num = appendNegativeDigit(num, b - '0', true);
-                decimalPlaces++;
-                digits = true;
-                first = false;
-            } else if (b == '.') {
-                decimalPlaces = 0;
-                first = false;
-            } else if (b == '-') {
-                negative = true;
-                first = false;
-            } else if (b == ']' || b == '}') {
-                in.readSkip(-1);
-                break;
-            } else if (b == '_' || b == '+') {
-                // ignore
-                first = false;
-            } else if (!first || b > ' ') {
-                break;
-            } else if (b == 0) {
-                break;
+        try {
+            while (in.readRemaining() > 0) {
+                int b = in.readUnsignedByte();
+                if ((b - ('0' + Integer.MIN_VALUE)) <= 9 + Integer.MIN_VALUE) {
+                    num = appendNegativeDigit(num, b - '0', true);
+                    decimalPlaces++;
+                    digits = true;
+                    first = false;
+                } else if (b == '.') {
+                    if (STRICT_DECIMAL_TOKENS && decimalPlaces >= 0)
+                        throw malformedDecimal(in);
+                    decimalPlaces = 0;
+                    first = false;
+                } else if (b == '-' || b == '+') {
+                    if (STRICT_DECIMAL_TOKENS)
+                        rejectInteriorSign(in, b, digits);
+                    if (b == '-')
+                        negative = true;
+                    first = false;
+                } else if (b == ']' || b == '}') {
+                    in.readSkip(-1);
+                    break;
+                } else if (b == '_') {
+                    // ignore
+                    first = false;
+                } else if (!first || b > ' ') {
+                    break;
+                } else if (b == 0) {
+                    break;
+                }
             }
+            return applySign(num, negative, true);
+        } finally {
+            final ByteStringParser bsp = (ByteStringParser) in;
+            bsp.lastDecimalPlaces(decimalPlaces);
+            bsp.lastNumberHadDigits(digits);
         }
-        final ByteStringParser bsp = (ByteStringParser) in;
-        bsp.lastDecimalPlaces(decimalPlaces);
-        bsp.lastNumberHadDigits(digits);
-        return applySign(num, negative, true);
     }
 
     public static long parseHexLong(@NotNull StreamingDataInput in)
@@ -3501,14 +3597,32 @@ enum BytesInternal {
             throws BufferUnderflowException, ClosedIllegalStateException {
         long num = 0;
         boolean negative = false;
+        boolean digits = false;
         while (true) {
             int b = in.peekUnsignedByte(offset++);
-            if ((b - ('0' + Integer.MIN_VALUE)) <= 9 + Integer.MIN_VALUE)
+            if ((b - ('0' + Integer.MIN_VALUE)) <= 9 + Integer.MIN_VALUE) {
                 num = num * 10 + b - '0';
-            else if (b == '-')
-                negative = true;
-            else if (b != '_' && b != '+')
+                digits = true;
+            } else if (b == '-' || b == '+') {
+                if (STRICT_DECIMAL_TOKENS && digits && offset >= 0 && offset < in.readLimit()
+                        && continuesDecimal(in.peekUnsignedByte(offset)))
+                    throw new IORuntimeException("Interior sign in numeric field");
+                if (b == '-')
+                    negative = true;
+            } else if (b != '_') {
+                if (STRICT_DECIMAL_TOKENS && b == '.' && digits) {
+                    int ch = -1;
+                    while (offset >= 0 && offset < in.readLimit()) {
+                        ch = in.peekUnsignedByte(offset++);
+                        if (ch < '0' || ch > '9')
+                            break;
+                    }
+                    if (ch == '.' || ((ch == '+' || ch == '-') && offset >= 0 && offset < in.readLimit()
+                            && continuesDecimal(in.peekUnsignedByte(offset))))
+                        throw new IORuntimeException("Malformed fractional part in numeric field");
+                }
                 break;
+            }
         }
         return negative ? -num : num;
     }
