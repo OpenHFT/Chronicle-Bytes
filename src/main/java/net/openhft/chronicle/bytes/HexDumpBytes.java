@@ -46,6 +46,14 @@ public class HexDumpBytes
 
     public static final long MASK = 0xFFFFFFFFL;
     private static final int MAX_DISPLAY_LENGTH = parseMaxDisplayLength();
+
+    /**
+     * Extracts the 32-bit binary offset from a packed {@link HexDumpBytes} position,
+     * leaving negative values unchanged so {@code base} preserves its own argument validation.
+     */
+    private static long binaryOffset(long offset) {
+        return offset < 0 ? offset : offset & MASK;
+    }
     private static final char[] HEXADECIMAL = "0123456789abcdef".toCharArray();
     private static final Pattern HEX_PATTERN = Pattern.compile("[0-9a-fA-F]{1,2}");
     private final Bytes<Void> base;
@@ -339,7 +347,7 @@ public class HexDumpBytes
     @Override
     public long addressForRead(@NonNegative long offset) throws UnsupportedOperationException, IllegalStateException, BufferUnderflowException {
         requireNonNegative(offset);
-        return base.addressForRead(offset);
+        return base.addressForRead(offset & MASK);
     }
 
     @Override
@@ -754,13 +762,17 @@ public class HexDumpBytes
     @NotNull
     @Override
     public Bytes<Void> readPositionUnlimited(@NonNegative long position) throws BufferUnderflowException, IllegalStateException {
-        return base.readPositionUnlimited(position);
+        base.readPositionUnlimited(binaryOffset(position));
+        text.readPosition(position >>> 32);
+        return this;
     }
 
     @NotNull
     @Override
     public Bytes<Void> readPositionRemaining(@NonNegative long position, @NonNegative long remaining) throws BufferUnderflowException, IllegalStateException {
-        return base.readPositionRemaining(position, remaining);
+        base.readPositionRemaining(binaryOffset(position), remaining);
+        text.readPosition(position >>> 32);
+        return this;
     }
 
     @Override
@@ -824,17 +836,17 @@ public class HexDumpBytes
 
     @Override
     public <C extends Appendable & CharSequence> long readUtf8(@NonNegative long offset, @NotNull C sb) throws IORuntimeException, IllegalArgumentException, BufferUnderflowException, ArithmeticException, IllegalStateException {
-        return base.readUtf8(offset, sb);
+        return base.readUtf8(binaryOffset(offset), sb);
     }
 
     @Override
     public <C extends Appendable & CharSequence> long readUtf8Limited(@NonNegative long offset, @NotNull C sb, @NonNegative int maxUtf8Len) throws IORuntimeException, IllegalArgumentException, BufferUnderflowException, IllegalStateException {
-        return base.readUtf8Limited(offset, sb, maxUtf8Len);
+        return base.readUtf8Limited(binaryOffset(offset), sb, maxUtf8Len);
     }
 
     @Override
     public @Nullable String readUtf8Limited(@NonNegative long offset, @NonNegative int maxUtf8Len) throws BufferUnderflowException, IORuntimeException, IllegalArgumentException, IllegalStateException {
-        return base.readUtf8Limited(offset, maxUtf8Len);
+        return base.readUtf8Limited(binaryOffset(offset), maxUtf8Len);
     }
 
     @Override
@@ -1214,62 +1226,62 @@ public class HexDumpBytes
 
     @Override
     public byte readByte(@NonNegative long offset) throws BufferUnderflowException, IllegalStateException {
-        return base.readByte(offset);
+        return base.readByte(binaryOffset(offset));
     }
 
     @Override
     public int peekUnsignedByte(@NonNegative long offset) throws IllegalStateException, BufferUnderflowException {
-        return base.peekUnsignedByte(offset);
+        return base.peekUnsignedByte(binaryOffset(offset));
     }
 
     @Override
     public short readShort(@NonNegative long offset) throws BufferUnderflowException, IllegalStateException {
-        return base.readShort(offset);
+        return base.readShort(binaryOffset(offset));
     }
 
     @Override
     public int readInt(@NonNegative long offset) throws BufferUnderflowException, IllegalStateException {
-        return base.readInt(offset);
+        return base.readInt(binaryOffset(offset));
     }
 
     @Override
     public long readLong(@NonNegative long offset) throws BufferUnderflowException, IllegalStateException {
-        return base.readLong(offset);
+        return base.readLong(binaryOffset(offset));
     }
 
     @Override
     public float readFloat(@NonNegative long offset) throws BufferUnderflowException, IllegalStateException {
-        return base.readFloat(offset);
+        return base.readFloat(binaryOffset(offset));
     }
 
     @Override
     public double readDouble(@NonNegative long offset) throws BufferUnderflowException, IllegalStateException {
-        return base.readDouble(offset);
+        return base.readDouble(binaryOffset(offset));
     }
 
     @Override
     public byte readVolatileByte(@NonNegative long offset) throws BufferUnderflowException, IllegalStateException {
-        return base.readVolatileByte(offset);
+        return base.readVolatileByte(binaryOffset(offset));
     }
 
     @Override
     public short readVolatileShort(@NonNegative long offset) throws BufferUnderflowException, IllegalStateException {
-        return base.readVolatileShort(offset);
+        return base.readVolatileShort(binaryOffset(offset));
     }
 
     @Override
     public int readVolatileInt(@NonNegative long offset) throws BufferUnderflowException, IllegalStateException {
-        return base.readVolatileInt(offset);
+        return base.readVolatileInt(binaryOffset(offset));
     }
 
     @Override
     public long readVolatileLong(@NonNegative long offset) throws BufferUnderflowException, IllegalStateException {
-        return base.readVolatileLong(offset);
+        return base.readVolatileLong(binaryOffset(offset));
     }
 
     @Override
     public void nativeRead(@NonNegative long position, long address, @NonNegative long size) throws BufferUnderflowException, IllegalStateException {
-        base.nativeRead(position, address, size);
+        base.nativeRead(binaryOffset(position), address, size);
     }
 
     @Override
