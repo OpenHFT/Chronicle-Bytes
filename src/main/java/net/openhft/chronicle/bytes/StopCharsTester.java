@@ -29,11 +29,23 @@ public interface StopCharsTester {
     boolean isStopChar(int ch, int peekNextCh);
 
     /**
-     * Creates a new  that respects escape characters in the string parsing operation.
+     * Resets per-input state before an independent parse. Parsers never reset automatically;
+     * callers own tester reuse and choose the reset boundary (omit this call when continuing
+     * the same input across parsing calls).
+     * The default implementation does nothing for stateless testers.
+     */
+    default void reset() {
+    }
+
+    /**
+     * Creates a new {@link EscapingStopCharsTester} that respects escape characters in the string parsing operation.
      * This allows for more complex string parsing scenarios where certain stop characters may need to be ignored
      * if they are escaped.
+     * <p>
+     * The returned tester is stateful: a backslash at the end of one parse escapes the first character of the
+     * next parse with the same instance. Call {@link #reset()} on the returned tester before an independent parse.
      *
-     * @return A new  that respects escape characters.
+     * @return A new {@link EscapingStopCharsTester} that respects escape characters.
      */
     @NotNull
     default StopCharsTester escaping() {

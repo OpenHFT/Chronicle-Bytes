@@ -177,7 +177,20 @@ If a backslash (`\`) is encountered, it is consumed, and the _next_ character is
 ====
 Both these testers are stateful due to the internal `escaped` flag.
 Therefore, a single instance should **not** be shared across threads or re-used concurrently for different parsing operations without external synchronisation or re-initialisation.
+
+The flag also survives from one parse to the next on the same thread.
+If a parse stops straight after a backslash (for example `abc\` at the end of input), the first character of the next parse is treated as escaped, so `,x,y` reads as `,x` instead of an empty field.
+Call `reset()` before parsing independent input with a reused tester, including after abandoning a partial parse.
+Reset clears the pending escape and resets the wrapped tester without testing a synthetic character.
+Parsers do not reset automatically: retain the state when continuing the same input across parsing calls.
 ====
+
+[source,java]
+----
+StopCharTester tester = StopCharTesters.COMMA_STOP.escaping();
+tester.reset(); // Start an independent input, discarding any previous escape state.
+String field = bytes.parseUtf8(tester);
+----
 
 [#property-replacer]
 == `PropertyReplacer`

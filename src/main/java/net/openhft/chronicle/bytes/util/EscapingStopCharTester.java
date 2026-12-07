@@ -14,6 +14,11 @@ import net.openhft.chronicle.bytes.StopCharTester;
  * {@link #isStopChar(int)} on the same instance. Instances are therefore not
  * thread-safe. See also {@link EscapingStopCharsTester} for the two-argument
  * variant.
+ * <p>
+ * The state also carries over between parses on the same thread: if one parse ends straight after a backslash,
+ * for example at the end of input, the first character of the next parse is treated as escaped.
+ * Call {@link #reset()} before reusing the instance for independent input; retain the state when continuing
+ * the same input across parsing calls.
  */
 public class EscapingStopCharTester implements StopCharTester {
 
@@ -28,6 +33,15 @@ public class EscapingStopCharTester implements StopCharTester {
      */
     public EscapingStopCharTester(StopCharTester sct) {
         this.sct = sct;
+    }
+
+    /**
+     * Clears the pending escape and resets the wrapped tester without testing a character.
+     */
+    @Override
+    public void reset() {
+        escaped = false;
+        sct.reset();
     }
 
     /**
