@@ -5,6 +5,7 @@ package net.openhft.chronicle.bytes.internal;
 
 import net.openhft.chronicle.bytes.Bytes;
 import net.openhft.chronicle.bytes.BytesTestCommon;
+import net.openhft.chronicle.core.io.ClosedIllegalStateException;
 import org.junit.Test;
 
 import java.io.IOException;
@@ -12,9 +13,40 @@ import java.io.Reader;
 import java.io.Writer;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 public class ByteStringReaderWriterTest extends BytesTestCommon {
+
+    @Test
+    public void releasedSourceThrowsClosedIllegalStateException() throws IOException {
+        for (boolean direct : new boolean[]{false, true}) {
+            Bytes<?> bytes = direct ? Bytes.allocateDirect(16) : Bytes.allocateElasticOnHeap(16);
+            Reader reader = bytes.reader();
+            reader.close();
+            assertEquals(1, bytes.refCount());
+            bytes.releaseLast();
+            assertThrows(ClosedIllegalStateException.class, reader::read);
+            assertThrows(ClosedIllegalStateException.class, () -> reader.read(new char[1], 0, 1));
+            assertThrows(ClosedIllegalStateException.class, () -> reader.read(new char[0], 0, 0));
+            assertThrows(ClosedIllegalStateException.class, () -> reader.skip(1));
+            assertThrows(ClosedIllegalStateException.class, () -> reader.skip(0));
+        }
+    }
+
+    @Test
+    public void readsUnsignedBytesAndThenEndOfInput() throws IOException {
+        Bytes<?> bytes = Bytes.allocateElasticOnHeap(2);
+        try (Reader reader = bytes.reader()) {
+            bytes.writeUnsignedByte(0);
+            bytes.writeUnsignedByte(255);
+            assertEquals(0, reader.read());
+            assertEquals(255, reader.read());
+            assertEquals(-1, reader.read());
+        } finally {
+            bytes.releaseLast();
+        }
+    }
 
     @Test
     public void readerReadsAllAndSkipHonoured() throws IOException {
