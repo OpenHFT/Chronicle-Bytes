@@ -100,7 +100,7 @@ enum BytesInternal {
     private static final long MAX_VALUE_DIVIDE_10 = Long.MAX_VALUE / 10;
     private static final long MIN_VALUE_DIVIDE_10 = Long.MIN_VALUE / 10;
     private static final ThreadLocal<DateCache> dateCacheTL = new ThreadLocal<>();
-    public static final boolean REJECT_OVERLONG_UTF8 = Jvm.getBoolean("bytes.utf8.rejectOverlong");
+    public static final boolean REJECT_OVERLONG_UTF8 = parseBooleanProperty("bytes.utf8.rejectOverlong", false);
     public static final boolean STRICT_DECIMAL_TOKENS = Jvm.getBoolean("bytes.strictDecimalTokens");
     private static final int MAX_STRING_LEN = Jvm.getInteger("bytes.max-string-len", 128 * 1024);
     private static final int NEG_ONE = ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN ? 0x80 : 0x8000;
@@ -144,6 +144,31 @@ enum BytesInternal {
         } finally {
             VECTORIZED_MISMATCH_METHOD_HANDLE = vectorizedMismatchMethodHandle;
         }
+    }
+
+    private static boolean parseBooleanProperty(final String key, final boolean defaultValue) {
+        final String value = Jvm.getProperty(key);
+        if (value == null)
+            return defaultValue;
+        final String trim = value.trim();
+        if (trim.isEmpty()
+                || "true".equalsIgnoreCase(trim)
+                || "yes".equalsIgnoreCase(trim)
+                || "t".equalsIgnoreCase(trim)
+                || "y".equalsIgnoreCase(trim)
+                || "on".equalsIgnoreCase(trim)
+                || "1".equals(trim))
+            return true;
+        if ("false".equalsIgnoreCase(trim)
+                || "no".equalsIgnoreCase(trim)
+                || "f".equalsIgnoreCase(trim)
+                || "n".equalsIgnoreCase(trim)
+                || "off".equalsIgnoreCase(trim)
+                || "0".equals(trim))
+            return false;
+        Jvm.warn().on(BytesInternal.class,
+                "Unable to parse the property " + key + "=" + value + " as a boolean, using " + defaultValue);
+        return defaultValue;
     }
 
     /**
