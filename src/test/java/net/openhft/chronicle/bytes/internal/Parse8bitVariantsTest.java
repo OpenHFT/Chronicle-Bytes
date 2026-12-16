@@ -13,6 +13,20 @@ import static org.junit.Assert.assertEquals;
 public class Parse8bitVariantsTest extends BytesTestCommon {
 
     @Test
+    public void growsReusedBuilderBeforeReadingHeapBytes() {
+        String text = "more than sixteen characters";
+        Bytes<?> input = Bytes.wrapForRead(text.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1));
+        try {
+            StringBuilder target = new StringBuilder(1).append('x');
+            BytesInternal.parse8bit1(input, target, text.length());
+            assertEquals(text, target.toString());
+            assertEquals(0, input.readRemaining());
+        } finally {
+            input.releaseLast();
+        }
+    }
+
+    @Test
     public void parse8bitIntoStringBuilderAndBytes() {
         Bytes<?> alpha = Bytes.from("alpha");
         Bytes<?> beta = Bytes.from("beta");
