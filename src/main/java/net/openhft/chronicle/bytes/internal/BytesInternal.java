@@ -873,6 +873,8 @@ enum BytesInternal {
         if (Jvm.maxDirectMemory() <= 0) {
             noReflectionParse8bit(bytes, sb, utflen);
         } else {
+            // Older Core versions set the count directly. Grow before writing the backing array.
+            sb.ensureCapacity(utflen);
             StringUtils.setLength(sb, utflen);
             if (Jvm.isJava9Plus()) {
                 java9Parse8bit(bytes, sb, utflen);
