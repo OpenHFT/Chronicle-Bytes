@@ -2,8 +2,10 @@
 :sectnums:
 
 Requires the matching Posix mapped-view integration trial (OpenHFT/Posix#99).
-The POM explicitly selects `posix:2026.3-SNAPSHOT` because the current Chronicle BOM selects the older release without these APIs.
-Build that prerequisite from source before this branch; the snapshot coordinate alone does not identify a qualified revision.
+For a standalone build, install Posix #99 from source as `posix:2026.3-SNAPSHOT` before building Bytes.
+Build All sets `-Dbuild-all=true` and installs the Posix aggregate as `posix:2026.4-SNAPSHOT`.
+An explicit `-Dchronicle.pr.dependencies` BOM selects its own Posix version in either mode.
+Check that the selected source revision contains the mapped-view APIs.
 
 MappedFile.syncUpTo flushes existing live stores through an exclusive committed position, then forces the original owner channel. It neither maps missing chunks nor extends the file. Callers must retain the owner and serialise calls. Positions outside the current physical file are rejected.
 
