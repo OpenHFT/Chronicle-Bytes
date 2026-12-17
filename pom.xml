@@ -22,6 +22,7 @@
 
     <properties>
         <zero.cost.assertions>disabled</zero.cost.assertions>
+        <posix.version>2026.3-SNAPSHOT</posix.version>
         <!-- Define the target coverage thresholds as properties -->
         <jacoco.line.coverage>0.710</jacoco.line.coverage>
         <jacoco.branch.coverage>0.623</jacoco.branch.coverage>
@@ -350,6 +351,20 @@
 
     <profiles>
         <profile>
+            <id>build-all-posix</id>
+            <activation>
+                <property>
+                    <name>build-all</name>
+                    <value>true</value>
+                </property>
+            </activation>
+            <properties>
+                <!-- Build All installs Posix #99 on develop's version. The older published
+                     snapshot lacks FileSync and failed Bytes Javadoc in build 1440832. -->
+                <posix.version>2026.4-SNAPSHOT</posix.version>
+            </properties>
+        </profile>
+        <profile>
             <id>default-producer-versions</id>
             <activation>
                 <property>
@@ -363,7 +378,7 @@
                 <dependency>
                     <groupId>net.openhft</groupId>
                     <artifactId>posix</artifactId>
-                    <version>2026.3-SNAPSHOT</version>
+                    <version>${posix.version}</version>
                 </dependency>
             </dependencies>
         </profile>
