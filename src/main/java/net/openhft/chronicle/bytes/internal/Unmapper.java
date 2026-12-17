@@ -19,6 +19,8 @@ public final class Unmapper implements Runnable {
     private final int pageSize;
 
     private volatile long address;
+    private final ResourceReleaseTracker releaseTracker;
+    private boolean releaseReported;
 
     /**
      * @param address start of the region
@@ -26,27 +28,43 @@ public final class Unmapper implements Runnable {
      * @param pageSize operating system page size
      */
     public Unmapper(long address, long size, int pageSize) throws IllegalStateException {
+        this(address, size, pageSize, null);
+    }
 
+    public Unmapper(long address, long size, int pageSize, ResourceReleaseTracker releaseTracker) {
         assert (address != 0);
         this.address = address;
         this.size = size;
         this.pageSize = pageSize;
+        this.releaseTracker = releaseTracker;
+        if (releaseTracker != null)
+            releaseTracker.acquired();
     }
 
     /**
      * Performs the unmap. If already unmapped the call is ignored.
      */
     @Override
-    public void run() {
+    public synchronized void run() {
         if (address == 0)
             return;
 
+        Throwable failure = null;
         try {
             OS.unmap(address, size, pageSize);
             address = 0;
 
         } catch (@NotNull IOException e) {
+            failure = e;
             Jvm.warn().on(OS.class, "Error on unmap and release", e);
+        } catch (RuntimeException | Error e) {
+            failure = e;
+            throw e;
+        } finally {
+            if (releaseTracker != null && !releaseReported) {
+                releaseReported = true;
+                releaseTracker.released(failure);
+            }
         }
     }
 }

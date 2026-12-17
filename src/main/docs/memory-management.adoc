@@ -170,3 +170,11 @@ For a wider architectural context on how these practices are applied in higher-l
 
 * link:../../Chronicle-Queue/src/main/docs/architecture-overview.adoc[Chronicle Queue Architecture]
 * link:../../Chronicle-Wire/src/main/docs/architecture-overview.adoc[Chronicle Wire Architecture]
+
+== Waiting for a mapped file to be released
+
+`MappedFile.releaseCompletion()` observes the backing file and each mapping
+created by that instance. The stage completes after the descriptor closes and
+the last mapping is released. It reports a detected sync, close or unmap
+failure. Release all owned references as usual. A retained mapping delays the
+result and cancelling an observation leaves release running.

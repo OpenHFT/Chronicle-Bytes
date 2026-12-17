@@ -209,9 +209,10 @@ public class SingleMappedFile extends MappedFile {
     protected void performRelease() {
         try {
             final MappedBytesStore mbs = store;
-            if (mbs != null && RETAIN) {
-                // this MappedFile is the only referrer to the MappedBytesStore at this point,
-                // so ensure that it is released
+            if (mbs != null) {
+                // Single mappings always reserve once for this file at construction,
+                // independently of the chunked-file RETAIN policy. Other owners keep
+                // their own reservations until they finish using the mapping.
                 try {
                     mbs.release(this);
                 } catch (ClosedIllegalStateException e) {
@@ -219,7 +220,7 @@ public class SingleMappedFile extends MappedFile {
                 }
             }
         } finally {
-            closeQuietly(raf);
+            closeBackingFile(raf);
             setClosed();
         }
     }

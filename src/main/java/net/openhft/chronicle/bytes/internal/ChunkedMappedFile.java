@@ -308,7 +308,7 @@ public class ChunkedMappedFile extends MappedFile {
                 }
             }
         } finally {
-            closeQuietly(raf);
+            closeBackingFile(raf);
             setClosed();
         }
     }

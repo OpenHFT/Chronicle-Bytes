@@ -6,6 +6,7 @@ package net.openhft.chronicle.bytes;
 import net.openhft.chronicle.bytes.internal.BytesInternal;
 import net.openhft.chronicle.bytes.internal.CanonicalPathUtil;
 import net.openhft.chronicle.bytes.internal.ChunkedMappedFile;
+import net.openhft.chronicle.bytes.internal.ResourceReleaseTracker;
 import net.openhft.chronicle.bytes.internal.SingleMappedFile;
 import net.openhft.chronicle.core.Jvm;
 import net.openhft.chronicle.core.OS;
@@ -23,6 +24,7 @@ import java.io.RandomAccessFile;
 import java.nio.BufferOverflowException;
 import java.nio.BufferUnderflowException;
 import java.nio.channels.FileLock;
+import java.util.concurrent.CompletionStage;
 
 import static net.openhft.chronicle.core.Jvm.uncheckedCast;
 
@@ -52,6 +54,38 @@ public abstract class MappedFile extends AbstractCloseableReferenceCounted {
 
     /** read-only mapping flag */
     private final boolean readOnly;
+    private final ResourceReleaseTracker releaseTracker = new ResourceReleaseTracker();
+
+    /**
+     * Observes closure of this object's backing file and unmapping of all its mappings.
+     * Does not release references or request closure. The stage fails on an observed
+     * unmap/file-close error, independently of the legacy close error handling.
+     * Cancelling the returned future cannot cancel release. Continuations may execute
+     * on a resource-releasing thread and should not block it.
+     */
+    public final CompletionStage<Void> releaseCompletion() {
+        return releaseTracker.completion();
+    }
+
+    final ResourceReleaseTracker releaseTracker() {
+        return releaseTracker;
+    }
+
+    /** Closes the descriptor and records its outcome before acknowledging release. */
+    protected final void closeBackingFile(RandomAccessFile backingFile) {
+        Throwable failure = null;
+        try {
+            backingFile.close();
+        } catch (Exception e) {
+            failure = e;
+            Jvm.warn().on(getClass(), "Error closing mapped file " + file, e);
+        } catch (Error e) {
+            failure = e;
+            throw e;
+        } finally {
+            releaseTracker.released(failure);
+        }
+    }
 
     /** invoked when a new chunk is allocated */
     protected NewChunkListener newChunkListener = MappedFile::logNewChunk;

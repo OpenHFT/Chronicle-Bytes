@@ -61,7 +61,7 @@ public class MappedBytesStore extends NativeBytesStore<Void> {
     @SuppressWarnings("this-escape")
     protected MappedBytesStore(ReferenceOwner owner, MappedFile mappedFile, @NonNegative long start, long address, @NonNegative long capacity, @NonNegative long safeCapacity, @Positive int pageSize)
             throws ClosedIllegalStateException {
-        super(address, start + capacity, new Unmapper(address, capacity, pageSize), false);
+        super(address, start + capacity, new Unmapper(address, capacity, pageSize, mappedFile.releaseTracker()), false);
         this.mappedFile = mappedFile;
         this.start = start;
         this.safeLimit = start + safeCapacity;
@@ -389,11 +389,15 @@ public class MappedBytesStore extends NativeBytesStore<Void> {
      */
     @Override
     protected void performRelease() {
-        if (address != 0 && syncMode != SyncMode.NONE) {
-            performMsync(0, safeLimit - start, syncMode());
+        try {
+            if (address != 0 && syncMode != SyncMode.NONE)
+                performMsync(0, safeLimit - start, syncMode());
+        } catch (RuntimeException | Error failure) {
+            mappedFile.releaseTracker().recordFailure(failure);
+            throw failure;
+        } finally {
+            super.performRelease();
         }
-        // must sync before releasing
-        super.performRelease();
     }
 
     /**
@@ -409,8 +413,11 @@ public class MappedBytesStore extends NativeBytesStore<Void> {
         long start0 = System.currentTimeMillis();
         boolean full = offset == 0;
         int ret = PosixAPI.posix().msync(address + offset, length, syncMode.mSyncFlag());
-        if (ret != 0)
-            Jvm.error().on(MappedBytesStore.class, "msync failed, " + PosixAPI.posix().lastErrorStr() + ", ret=" + ret + " " + mappedFile.file() + " " + Long.toHexString(offset) + " " + Long.toHexString(length));
+        if (ret != 0) {
+            String reason = "msync failed, " + PosixAPI.posix().lastErrorStr() + ", ret=" + ret + " " + mappedFile.file() + " " + Long.toHexString(offset) + " " + Long.toHexString(length);
+            mappedFile.releaseTracker().recordFailure(new IOException(reason));
+            Jvm.error().on(MappedBytesStore.class, reason);
+        }
         long time0 = System.currentTimeMillis() - start0;
         if (time0 >= 200)
             Jvm.perf().on(getClass(), "Took " + time0 + " ms to " + syncMode + " " + mappedFile.file() + (full ? " (full)" : ""));
