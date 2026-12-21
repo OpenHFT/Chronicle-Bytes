@@ -3,6 +3,7 @@
  */
 package net.openhft.chronicle.bytes;
 
+import net.openhft.chronicle.bytes.domestic.ReentrantFileLock;
 import net.openhft.chronicle.bytes.internal.BytesInternal;
 import net.openhft.chronicle.bytes.internal.CanonicalPathUtil;
 import net.openhft.chronicle.bytes.internal.ChunkedMappedFile;
@@ -265,7 +266,7 @@ public abstract class MappedFile extends AbstractCloseableReferenceCounted {
      * @return A new MappedFile instance.
      * @throws IOException If an I/O error occurs.
      */
-    @SuppressWarnings("java:S2095")
+    @SuppressWarnings({"java:S2095", "try"})
     @NotNull
     public static MappedFile mappedFile(@NotNull final File file,
                                         @NonNegative final long capacity,
@@ -274,10 +275,24 @@ public abstract class MappedFile extends AbstractCloseableReferenceCounted {
                                         final boolean readOnly)
             throws IOException {
         final RandomAccessFile raf = new CleaningRandomAccessFile(file, readOnly ? "r" : "rw");
-        // Windows throws an exception when setting the length when you reopen
-        if (raf.length() < capacity)
-            raf.setLength(OS.mapAlign(capacity, PageUtil.getPageSize(file.getAbsolutePath())));
-        return new ChunkedMappedFile(file, raf, chunkSize, overlapSize, capacity, readOnly);
+        try {
+            if (raf.length() < capacity) {
+                if (readOnly)
+                    throw new IOException("Cannot extend a read-only file " + file);
+                final long required = OS.mapAlign(capacity, PageUtil.getPageSize(file.getAbsolutePath()));
+                // Match the canonical monitor and process lock used by chunk growth.
+                synchronized (CanonicalPathUtil.of(file)) {
+                    try (FileLock ignore = ReentrantFileLock.lock(file, raf.getChannel())) {
+                        if (raf.length() < required)
+                            raf.setLength(required);
+                    }
+                }
+            }
+            return new ChunkedMappedFile(file, raf, chunkSize, overlapSize, capacity, readOnly);
+        } catch (IOException | RuntimeException | Error failure) {
+            Closeable.closeQuietly(raf);
+            throw failure;
+        }
     }
 
     /**
