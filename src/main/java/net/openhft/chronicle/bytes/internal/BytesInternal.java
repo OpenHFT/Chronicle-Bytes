@@ -2032,6 +2032,8 @@ enum BytesInternal {
             append(out, offset, num, width);
             return;
         }
+        if ((long) decimalPlaces + 2L > width)
+            throw new IllegalArgumentException("Value do not fit in " + width + " digits");
 
         byte[] numberBuffer = BYTE_ARRAY_TL.get();
         int endIndex;
@@ -2050,9 +2052,6 @@ enum BytesInternal {
         int digits = numberBuffer.length - endIndex;
 
         if (decimalPlaces >= digits) {
-            int numDigitsRequired = 2 + decimalPlaces;
-            if (numDigitsRequired > width)
-                throw new IllegalArgumentException("Value do not fit in " + width + " digits");
             out.writeUnsignedByte(offset++, '0');
             out.writeUnsignedByte(offset++, '.');
             while (decimalPlaces-- > digits)
