@@ -4,6 +4,7 @@
 package net.openhft.chronicle.bytes;
 
 import net.openhft.chronicle.bytes.internal.NativeBytesStore;
+import net.openhft.chronicle.core.io.ClosedIllegalStateException;
 import org.junit.Test;
 
 import static org.junit.Assert.*;
@@ -21,8 +22,8 @@ public class ReleasedBytesStoreTest extends BytesTestCommon {
         try {
             bytes.writeLong(0, 0);
             fail();
-        } catch (NullPointerException e) {
-            // expected.
+        } catch (ClosedIllegalStateException e) {
+            // expected: a released store reports the declared exception, not a NullPointerException.
         }
     }
 }
