@@ -264,7 +264,14 @@ public abstract class CommonMappedBytes extends MappedBytes {
         @SuppressWarnings({"unchecked", "rawtypes"})
         MappedBytesStore mbs = (MappedBytesStore) (BytesStore) bytesStore();
         Memory memory = mbs.memory;
-        if (Jvm.isJava9Plus()) {
+        if (Jvm.isJava9Plus() && Jvm.maxDirectMemory() == 0) {
+            // The JDK internals are not accessible, and extractBytes would copy the String on every call.
+            for (int i = 0; i < length; i++) {
+                char c = s.charAt(i + start);
+                memory.writeByte(address + i, (byte) (c > 255 ? '?' : c));
+            }
+            writeSkip(length);
+        } else if (Jvm.isJava9Plus()) {
             byte[] bytes = extractBytes(s);
             int i = 0;
             for (; i < length - 3; i += 4) {

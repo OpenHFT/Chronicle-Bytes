@@ -506,6 +506,11 @@ public class VanillaBytes<U>
             for (i = 0; i < length; i++) {
                 memory.writeByte(address + i, chars[i]);
             }
+        } else if (Jvm.isJava9Plus()) {
+            // The JDK internals are not accessible, and extractChars would copy the String on every call.
+            for (int i = 0; i < length; i++) {
+                memory.writeByte(address + i, (byte) s.charAt(i));
+            }
         } else {
             final char[] chars = StringUtils.extractChars(s);
             int i;
