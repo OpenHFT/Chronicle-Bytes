@@ -126,7 +126,9 @@ public class UncheckedNativeBytes<U>
     @Override
     public void move(@NonNegative long from, @NonNegative long to, @NonNegative long length)
             throws IllegalStateException, BufferUnderflowException {
-        ensureCapacity(to + length);
+        if (from < 0 || to < 0 || length < 0) throw new IllegalArgumentException();
+        if (length == 0) return;
+        ensureCapacity(Math.addExact(to, length));
         bytesStore.move(from - start(), to - start(), length);
     }
 
@@ -757,7 +759,7 @@ public class UncheckedNativeBytes<U>
                           @NonNegative final int length) throws BufferOverflowException, IllegalStateException, ArrayIndexOutOfBoundsException {
         requireNonNegative(offset);
         requireNonNegative(length);
-        if (length + offset > byteArray.length)
+        if (offset > byteArray.length - length)
             throw new ArrayIndexOutOfBoundsException("bytes.length=" + byteArray.length + ", " +
                     "length=" + length + ", offset=" + offset);
         if (length > writeRemaining())

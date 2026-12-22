@@ -65,10 +65,10 @@ public class SingleMappedBytes extends CommonMappedBytes {
         throwExceptionIfClosed();
 
         long wp = offsetInRDO;
-        if ((length + offset) > byteArray.length)
+        if (offset > byteArray.length - length)
             throw new ArrayIndexOutOfBoundsException("bytes.length=" + byteArray.length + ", " + "length=" + length + ", offset=" + offset);
 
-        if (offsetInRDO + length > writeLimit)
+        if (offsetInRDO > writeLimit || length > writeLimit - offsetInRDO)
             throw new DecoratedBufferOverflowException(
                     String.format("write failed. offset: %d + length: %d > writeLimit: %d", offsetInRDO, length, writeLimit));
 

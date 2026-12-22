@@ -62,7 +62,7 @@ public class ChunkedMappedBytes extends CommonMappedBytes {
         throwExceptionIfClosed();
 
         long wp = offsetInRDO;
-        if ((length + offset) > byteArray.length)
+        if (offset > byteArray.length - length)
             throw new ArrayIndexOutOfBoundsException("bytes.length=" + byteArray.length + ", " + "length=" + length + ", offset=" + offset);
 
         if (length > writeRemaining())

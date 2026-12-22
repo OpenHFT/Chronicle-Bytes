@@ -141,11 +141,11 @@ public abstract class AbstractBytes<U>
     @Override
     public void move(@NonNegative long from, @NonNegative long to, @NonNegative long length)
             throws BufferUnderflowException, ClosedIllegalStateException, ArithmeticException, ThreadingIllegalStateException {
-        if (from < 0 || to < 0) throw new IllegalArgumentException();
+        if (from < 0 || to < 0 || length < 0) throw new IllegalArgumentException();
         if (length == 0) return;
         assert DISABLE_SINGLE_THREADED_CHECK || threadSafetyCheck(true);
         long start = start();
-        ensureCapacity(to + length);
+        ensureCapacity(Math.addExact(to, length));
         bytesStore.move(from - start, to - start, length);
     }
 
@@ -1091,7 +1091,7 @@ public abstract class AbstractBytes<U>
             throw newBOEReadLower(offset);
         }
         long limit0 = given ? writeLimit() : readLimit();
-        if ((offset + adding) > limit0) {
+        if (offset > limit0 || adding > limit0 - offset) {
             throw newBOEReadUpper(offset, adding, given);
         }
     }
@@ -1329,7 +1329,7 @@ public abstract class AbstractBytes<U>
             throws BufferOverflowException, ClosedIllegalStateException, IllegalArgumentException, ThreadingIllegalStateException {
         requireNonNegative(offset);
         requireNonNegative(length);
-        if ((length + offset) > byteArray.length) {
+        if (offset > byteArray.length - length) {
             throw new DecoratedBufferOverflowException("bytes.length=" + byteArray.length + ", " + "length=" + length + ", offset=" + offset);
         }
         if (length > writeRemaining()) {
@@ -1438,14 +1438,18 @@ public abstract class AbstractBytes<U>
     @Override
     public void nativeRead(@NonNegative long position, long address, @NonNegative long size)
             throws BufferUnderflowException, ClosedIllegalStateException, ThreadingIllegalStateException {
-        ensureCapacity(position + size);
+        requireNonNegative(position);
+        requireNonNegative(size);
+        ensureCapacity(Math.addExact(position, size));
         bytesStore.nativeRead(position, address, size);
     }
 
     @Override
     public void nativeWrite(long address, @NonNegative long position, @NonNegative long size)
             throws BufferOverflowException, ClosedIllegalStateException, ThreadingIllegalStateException {
-        ensureCapacity(position + size);
+        requireNonNegative(position);
+        requireNonNegative(size);
+        ensureCapacity(Math.addExact(position, size));
         bytesStore.nativeWrite(address, position, size);
     }
 

@@ -330,9 +330,9 @@ public class VanillaBytes<U>
             requireNonNegative(length);
         }
 
-        ensureCapacity(writePosition() + length);
-        if (offset + length > str.length())
+        if (offset > str.length() - length)
             throw new IllegalArgumentException("offset=" + offset + " + length=" + length + " > str.length =" + str.length());
+        ensureCapacity(Math.addExact(writePosition(), (long) length));
 
         for (int i = 0; i < length; i++) {
             int index = offset + i;
