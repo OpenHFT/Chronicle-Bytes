@@ -185,11 +185,14 @@ public class VanillaBytes<U>
                            final @NonNegative long length)
             throws ClosedIllegalStateException, IllegalArgumentException, BufferUnderflowException, ThreadingIllegalStateException {
         requireNonNull(byteStore);
+        requireNonNegative(offset);
+        requireNonNegative(length);
+        long limit = Math.addExact(offset, length);
         setBytesStore(byteStore);
         // assume its read-only
-        readLimit(offset + length);
+        readLimit(limit);
         readPosition(offset);
-        writeLimit(offset + length);
+        writeLimit(limit);
     }
 
     private void setBytesStore(@NotNull BytesStore<?, U> bytesStore)

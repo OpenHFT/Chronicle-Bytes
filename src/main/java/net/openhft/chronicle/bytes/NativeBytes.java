@@ -21,6 +21,7 @@ import java.nio.BufferUnderflowException;
 import java.nio.ByteBuffer;
 
 import static net.openhft.chronicle.bytes.BytesStore.nativeStoreWithFixedCapacity;
+import static net.openhft.chronicle.core.util.Longs.requireNonNegative;
 import static net.openhft.chronicle.core.util.ObjectUtils.requireNonNull;
 
 /**
@@ -337,8 +338,11 @@ public class NativeBytes<U>
     public void bytesStore(@NotNull BytesStore byteStore, @NonNegative long offset, @NonNegative long length)
             throws IllegalArgumentException, BufferUnderflowException, ClosedIllegalStateException, ThreadingIllegalStateException {
         requireNonNull(byteStore);
-        if (capacity < offset + length)
-            capacity = offset + length;
+        requireNonNegative(offset);
+        requireNonNegative(length);
+        long minCapacity = Math.addExact(offset, length);
+        if (capacity < minCapacity)
+            capacity = minCapacity;
         super.bytesStore(byteStore, offset, length);
     }
 
