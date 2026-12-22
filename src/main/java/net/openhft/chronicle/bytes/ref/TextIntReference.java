@@ -71,9 +71,11 @@ public class TextIntReference extends AbstractReference implements IntValue {
                 throw new IllegalStateException("lockValue: " + lockValue);
             while (true) {
                 if (bytesStore.compareAndSwapInt(lockValueOffset, FALSE, TRUE)) {
-                    int t = call.getAsInt();
-                    bytesStore.writeOrderedInt(lockValueOffset, FALSE);
-                    return t;
+                    try {
+                        return call.getAsInt();
+                    } finally {
+                        bytesStore.writeOrderedInt(lockValueOffset, FALSE);
+                    }
                 }
             }
         } catch (Exception e) {
