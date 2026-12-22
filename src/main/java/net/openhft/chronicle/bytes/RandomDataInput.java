@@ -480,19 +480,23 @@ public interface RandomDataInput extends RandomCommon {
             utfLen &= 0x7FL;
             long b;
             int count = 7;
-            while ((b = readByte(offset++)) < 0) {
+            do {
+                if (offset >= readLimit())
+                    throw new BufferUnderflowException();
+                b = readByte(offset++);
+                if (b >= 0)
+                    break;
+                if (count == 63)
+                    throw new IORuntimeException("UTF-8 length exceeds ten stop-bit bytes");
                 utfLen |= (b & 0x7FL) << count;
                 count += 7;
-            }
+            } while (true);
             if (b != 0) {
                 if (count > 56)
                     throw new IORuntimeException(
                             "Cannot read more than 9 stop bits of positive value");
                 utfLen |= (b << count);
             } else {
-                if (count > 63)
-                    throw new IORuntimeException(
-                            "Cannot read more than 10 stop bits of negative value");
                 utfLen = ~utfLen;
             }
         }
@@ -520,6 +524,7 @@ public interface RandomDataInput extends RandomCommon {
      * @param maxUtf8Len the maximum allowed length of the char sequence in Utf8 encoding
      * @return offset after the normal read char sequence, or -1 - offset, if char sequence is
      * {@code null}
+     * @throws IORuntimeException if the encoded length is negative and is not the null marker
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way
      * @throws BufferUnderflowException       If the offset or encoded length exceed {@code readLimit()}.
@@ -543,24 +548,30 @@ public interface RandomDataInput extends RandomCommon {
             utfLen &= 0x7FL;
             long b;
             int count = 7;
-            while ((b = readByte(offset++)) < 0) {
+            do {
+                if (offset >= readLimit())
+                    throw new BufferUnderflowException();
+                b = readByte(offset++);
+                if (b >= 0)
+                    break;
+                if (count == 63)
+                    throw new IORuntimeException("UTF-8 length exceeds ten stop-bit bytes");
                 utfLen |= (b & 0x7FL) << count;
                 count += 7;
-            }
+            } while (true);
             if (b != 0) {
                 if (count > 56)
                     throw new IORuntimeException(
                             "Cannot read more than 9 stop bits of positive value");
                 utfLen |= (b << count);
             } else {
-                if (count > 63)
-                    throw new IORuntimeException(
-                            "Cannot read more than 10 stop bits of negative value");
                 utfLen = ~utfLen;
             }
         }
         if (utfLen == -1)
             return ~offset;
+        if (utfLen < 0)
+            throw new IORuntimeException("Invalid UTF-8 length " + utfLen);
         if (utfLen > maxUtf8Len)
             throw new ClosedIllegalStateException("Attempted to read a char sequence of " +
                     "utf8 size " + utfLen + ", when only " + maxUtf8Len + " allowed");

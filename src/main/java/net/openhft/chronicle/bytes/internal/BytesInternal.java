@@ -1954,10 +1954,17 @@ enum BytesInternal {
         l &= 0x7FL;
         long b;
         int count = 7;
-        while ((b = in.rawReadByte()) < 0) {
+        do {
+            if (in.readRemaining() == 0)
+                throw new BufferUnderflowException();
+            b = in.rawReadByte();
+            if (b >= 0)
+                break;
+            if (count == 63)
+                throw new IORuntimeException("Long exceeds ten stop-bit bytes");
             l |= (b & 0x7FL) << count;
             count += 7;
-        }
+        } while (true);
         if (b != 0) {
             if (count > 56)
                 throw new IORuntimeException(
@@ -1965,9 +1972,6 @@ enum BytesInternal {
             return l | (b << count);
 
         } else {
-            if (count > 63)
-                throw new IORuntimeException(
-                        "Cannot read more than 10 stop bits of negative value");
             return ~l;
         }
     }
