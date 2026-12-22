@@ -2874,6 +2874,8 @@ enum BytesInternal {
         throwExceptionIfReleased(bytes);
         throwExceptionIfReleased(appendable);
         requireNonNull(tester);
+        if (bytes.readRemaining() <= 0)
+            return;
         while (true) {
             int c = bytes.readUnsignedByte();
             if (tester.isStopChar(c))
@@ -2889,6 +2891,8 @@ enum BytesInternal {
         throwExceptionIfReleased(bytes);
         throwExceptionIfReleased(bytes2);
         requireNonNull(tester);
+        if (bytes.readRemaining() <= 0)
+            return;
         while (true) {
             int c = bytes.readUnsignedByte();
             if (tester.isStopChar(c))
@@ -2904,22 +2908,14 @@ enum BytesInternal {
         throwExceptionIfReleased(bytes);
         throwExceptionIfReleased(bytes2);
         requireNonNull(tester);
-        int ch = bytes.readUnsignedByte();
-        do {
-            int next = bytes.readUnsignedByte();
-            if (tester.isStopChar(ch, next)) {
-                bytes.readSkip(-1);
+        // Same behaviour as AppendableUtil.read8bitAndAppend(SDI, StringBuilder, StopCharsTester):
+        // the stop char is consumed, and -1 is passed only as the next char at the end of input.
+        while (bytes.readRemaining() > 0) {
+            int ch = bytes.readUnsignedByte();
+            if (tester.isStopChar(ch, bytes.peekUnsignedByte()))
                 return;
-            }
             bytes2.writeUnsignedByte(ch);
-            ch = next;
-        } while (bytes.readRemaining() > 0);
-
-        if (tester.isStopChar(ch, -1)) {
-            bytes.readSkip(-1);
-            return;
         }
-        bytes2.writeUnsignedByte(ch);
     }
 
     public static long parseFlexibleLong(@NotNull StreamingDataInput in)
