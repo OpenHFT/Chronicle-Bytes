@@ -244,10 +244,10 @@ public interface StreamingDataInput<S extends StreamingDataInput<S>> extends Str
 
     /**
      * Reads a variable-length character encoded using the stop-bit encoding.
-     * This method is equivalent to calling {@code BytesInternal.readStopBitChar(this)}.
+     * Accepts unsigned values through 65535 and signed 16-bit values written as two's complement.
      *
      * @return the decoded character
-     * @throws IORuntimeException             If an I/O error occurs
+     * @throws IORuntimeException             If an I/O error occurs, or the decoded value does not fit in a char
      * @throws BufferUnderflowException       If there's not enough data to read
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way
@@ -259,14 +259,15 @@ public interface StreamingDataInput<S extends StreamingDataInput<S>> extends Str
 
     /**
      * Reads a variable-length double encoded using the stop-bit encoding.
-     * This method is equivalent to calling {@code BytesInternal.readStopBitDouble(this)}.
+     * A continuation on the tenth byte raises an exception before the next byte is read.
      *
      * @return the decoded double
+     * @throws IORuntimeException             If the encoding is longer than the 10 bytes a double can need
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way
      */
     default double readStopBitDouble()
-            throws ClosedIllegalStateException {
+            throws IORuntimeException, ClosedIllegalStateException {
         return BytesInternal.readStopBitDouble(this);
     }
 
