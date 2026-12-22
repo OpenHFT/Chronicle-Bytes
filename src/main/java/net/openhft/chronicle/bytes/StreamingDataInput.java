@@ -4,6 +4,7 @@
 package net.openhft.chronicle.bytes;
 
 import net.openhft.chronicle.bytes.internal.BytesInternal;
+import net.openhft.chronicle.bytes.util.DecoratedBufferUnderflowException;
 import net.openhft.chronicle.core.Maths;
 import net.openhft.chronicle.core.UnsafeMemory;
 import net.openhft.chronicle.core.annotation.NonNegative;
@@ -629,7 +630,8 @@ public interface StreamingDataInput<S extends StreamingDataInput<S>> extends Str
     }
 
     /**
-     * Reads an 8-bit encoded string from the input stream and appends it to the provided Bytes.
+     * Reads an 8-bit encoded string into the cleared destination. If the payload is incomplete,
+     * the destination is empty and the input is positioned after the length prefix.
      *
      * @param b the Bytes instance to which the read string will be appended
      * @return {@code true} if there was a String, or {@code false} if it was {@code null}
@@ -656,6 +658,8 @@ public interface StreamingDataInput<S extends StreamingDataInput<S>> extends Str
         }
 
         int len = Maths.toUInt31(len0);
+        if (len > readRemaining())
+            throw new DecoratedBufferUnderflowException("Payload length " + len + " exceeds remaining bytes " + readRemaining());
         b.write((BytesStore) this, readPosition(), len);
         readSkip(len);
         return true;
@@ -1079,6 +1083,8 @@ public interface StreamingDataInput<S extends StreamingDataInput<S>> extends Str
                 throw new BufferUnderflowException();
             }
         }
+        if (length > readRemaining())
+            throw new DecoratedBufferUnderflowException("Payload length " + length + " exceeds remaining bytes " + readRemaining());
         byte[] bytes = new byte[length];
         read(bytes);
         return new BigInteger(bytes);

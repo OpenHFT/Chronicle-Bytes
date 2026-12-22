@@ -770,8 +770,8 @@ enum BytesInternal {
             throws UTFDataFormatRuntimeException, BufferUnderflowException, ClosedIllegalStateException {
         throwExceptionIfReleased(bytes);
         throwExceptionIfReleased(appendable);
-        if (bytes.readRemaining() < length)
-            throw new IllegalArgumentException();
+        if (length > bytes.readRemaining())
+            throw new DecoratedBufferUnderflowException("Payload length " + length + " exceeds remaining bytes " + bytes.readRemaining());
         try {
             int count = 0;
             while (count < length) {
@@ -797,7 +797,7 @@ enum BytesInternal {
         throwExceptionIfReleased(input);
         throwExceptionIfReleased(appendable);
         try {
-            assert input.realCapacity() >= offset + utflen;
+            checkAbsoluteTextRange(input, offset, utflen);
             long limit = offset + utflen;
             while (offset < limit) {
                 int c = input.readUnsignedByte(offset++);
@@ -821,8 +821,8 @@ enum BytesInternal {
     public static void parse8bit1(@NotNull StreamingDataInput bytes, @NotNull StringBuilder sb, @NonNegative int utflen)
             throws ClosedIllegalStateException {
         throwExceptionIfReleased(bytes);
-        if (bytes.readRemaining() < utflen)
-            throw new IllegalArgumentException();
+        if (utflen > bytes.readRemaining())
+            throw new DecoratedBufferUnderflowException("Payload length " + utflen + " exceeds remaining bytes " + bytes.readRemaining());
         // defensive code for when reflection isn't available
         if (Jvm.maxDirectMemory() <= 0) {
             noReflectionParse8bit(bytes, sb, utflen);
@@ -865,19 +865,26 @@ enum BytesInternal {
             throws ClosedIllegalStateException, IOException {
         throwExceptionIfReleased(bytes);
         throwExceptionIfReleased(appendable);
-        assert bytes.readRemaining() >= utflen;
+        if (utflen > bytes.readRemaining())
+            throw new DecoratedBufferUnderflowException("Payload length " + utflen + " exceeds remaining bytes " + bytes.readRemaining());
         for (int count = 0; count < utflen; count++) {
             int c = bytes.readUnsignedByte();
             appendable.append((char) c);
         }
     }
 
+    private static void checkAbsoluteTextRange(RandomDataInput input, long offset, int length) {
+        long end = input.realCapacity();
+        if (offset < input.start() || offset > end || length < 0 || length > end - offset)
+            throw new DecoratedBufferUnderflowException("Text range at " + offset + " with length " + length
+                    + " is outside [" + input.start() + ", " + end + ")");
+    }
+
     public static void parse8bit1(@NonNegative long offset, @NotNull RandomDataInput bytes, @NotNull Appendable appendable, @NonNegative int utflen)
             throws BufferUnderflowException, ClosedIllegalStateException, IOException {
         throwExceptionIfReleased(bytes);
         throwExceptionIfReleased(appendable);
-        if (bytes.realCapacity() < utflen + offset)
-            throw new DecoratedBufferUnderflowException(bytes.realCapacity() + " < " + utflen + " +" + offset);
+        checkAbsoluteTextRange(bytes, offset, utflen);
         for (int count = 0; count < utflen; count++) {
             int c = bytes.readUnsignedByte(offset + count);
             appendable.append((char) c);
@@ -948,8 +955,7 @@ enum BytesInternal {
         throwExceptionIfReleased(bytes);
         requireNonNull(sb);
         try {
-            if (offset + utflen > bytes.realCapacity())
-                throw new BufferUnderflowException();
+            checkAbsoluteTextRange(bytes, offset, utflen);
             long address = bytes.address + bytes.translate(offset);
             Memory memory = bytes.memory;
             sb.ensureCapacity(utflen);
@@ -995,6 +1001,7 @@ enum BytesInternal {
     public static int parse8bit_SB1(@NonNegative long offset, @NotNull NativeBytesStore nbs, @NotNull StringBuilder sb, @NonNegative int length) {
         throwExceptionIfReleased(nbs);
         requireNonNull(sb);
+        checkAbsoluteTextRange(nbs, offset, length);
         long address = nbs.address + nbs.translate(offset);
         @Nullable Memory memory = nbs.memory;
         sb.ensureCapacity(length);
