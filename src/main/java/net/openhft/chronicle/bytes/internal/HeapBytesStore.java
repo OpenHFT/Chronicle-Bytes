@@ -109,6 +109,9 @@ public class HeapBytesStore<U>
             throws BufferUnderflowException, ArithmeticException {
         if (from < 0 || to < 0) throw new IllegalArgumentException();
         if (length < 0 || (int) length != length) throw new IllegalArgumentException();
+        long cap = realCapacity();
+        if (from > cap || length > cap - from || to > cap || length > cap - to)
+            throw new IllegalArgumentException("move range exceeds store capacity " + cap);
         throwExceptionIfReleased();
         try {
             memory.copyMemory(realUnderlyingObject, dataOffset + from, realUnderlyingObject, dataOffset + to, (int) length);

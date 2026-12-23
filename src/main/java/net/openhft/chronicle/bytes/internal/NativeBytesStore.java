@@ -247,7 +247,11 @@ public class NativeBytesStore<U>
     @Override
     public void move(@NonNegative long from, @NonNegative long to, @NonNegative long length)
             throws BufferUnderflowException, ClosedIllegalStateException {
-        if (from < 0 || to < 0) throw new IllegalArgumentException();
+        if (from < 0 || to < 0 || length < 0) throw new IllegalArgumentException();
+        if (length == 0) return;
+        long cap = realCapacity();
+        if (from > cap || length > cap - from || to > cap || length > cap - to)
+            throw new IllegalArgumentException("move range exceeds store capacity " + cap);
         long addr = this.address;
         if (addr == 0) throwException(null);
         memoryCopyMemory(addr + from, addr + to, length);
