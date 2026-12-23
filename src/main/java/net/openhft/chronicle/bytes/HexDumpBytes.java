@@ -7,6 +7,7 @@ import net.openhft.chronicle.bytes.internal.NativeBytesStore;
 import net.openhft.chronicle.bytes.internal.ReferenceCountedUtil;
 import net.openhft.chronicle.bytes.render.DecimalAppender;
 import net.openhft.chronicle.bytes.render.Decimaliser;
+import net.openhft.chronicle.core.Jvm;
 import net.openhft.chronicle.core.annotation.NonNegative;
 import net.openhft.chronicle.core.io.*;
 import net.openhft.chronicle.core.util.Histogram;
@@ -17,10 +18,12 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStreamWriter;
 import java.io.Reader;
 import java.io.StringReader;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
 import java.nio.BufferOverflowException;
 import java.nio.BufferUnderflowException;
 import java.nio.ByteBuffer;
@@ -42,6 +45,7 @@ public class HexDumpBytes
         implements Bytes<Void>, DecimalAppender {
 
     public static final long MASK = 0xFFFFFFFFL;
+    private static final int MAX_DISPLAY_LENGTH = parseMaxDisplayLength();
     private static final char[] HEXADECIMAL = "0123456789abcdef".toCharArray();
     private static final Pattern HEX_PATTERN = Pattern.compile("[0-9a-fA-F]{1,2}");
     private final Bytes<Void> base;
@@ -160,13 +164,51 @@ public class HexDumpBytes
         return base.writeLimit();
     }
 
+    private static int parseMaxDisplayLength() {
+        final String key = "bytes.max-hex-dump-len";
+        final String value = Jvm.getProperty(key);
+        if (value == null)
+            return Bytes.MAX_HEAP_CAPACITY;
+        try {
+            return Integer.decode(value);
+        } catch (NumberFormatException e) {
+            Jvm.warn().on(HexDumpBytes.class,
+                    "Unable to parse the property " + key + "=" + value + " as an int, using " + Bytes.MAX_HEAP_CAPACITY);
+            return Bytes.MAX_HEAP_CAPACITY;
+        }
+    }
+
+    /**
+     * Returns the formatted dump. Set {@code -Dbytes.max-hex-dump-len=N} before class initialisation
+     * to limit the returned UTF-8 representation to N bytes, including a truncation marker.
+     * Truncation preserves complete characters and ends with up to three dots.
+     * The default is {@link Bytes#MAX_HEAP_CAPACITY}. A negative setting restores that default,
+     * and an unparseable value logs a warning and falls back to that default.
+     * The limit applies only to this display and leaves the stored dump intact.
+     */
     @NotNull
     @Override
     public String toHexString() {
         try {
             throwExceptionIfReleased(this);
             if (lineLength() > 0) newLine();
-            return text.toString();
+            if (MAX_DISPLAY_LENGTH < 0 || MAX_DISPLAY_LENGTH >= Bytes.MAX_HEAP_CAPACITY
+                    || text.readRemaining() <= MAX_DISPLAY_LENGTH)
+                return text.toUtf8String();
+            if (MAX_DISPLAY_LENGTH <= 3)
+                return "...".substring(0, MAX_DISPLAY_LENGTH);
+
+            long start = text.readPosition();
+            long end = start + MAX_DISPLAY_LENGTH - 3L;
+            while (end > start && (text.readUnsignedByte(end) & 0xc0) == 0x80)
+                end--;
+            Bytes<?> view = text.bytesForRead();
+            try {
+                view.readLimit(end);
+                return view.toUtf8String() + "...";
+            } finally {
+                view.releaseLast();
+            }
         } catch (Throwable e) {
             return e.toString();
         }
@@ -198,10 +240,12 @@ public class HexDumpBytes
         if (this.comment.readRemaining() > 0) newLine();
         if (startsWith(comment, '#')) {
             indent = 0;
-            this.text.append('#').append(comment).append('\n');
+            this.text.append('#');
+            this.text.write(comment.toString().getBytes(StandardCharsets.UTF_8));
+            this.text.append('\n');
             startOfLine = this.text.writePosition();
         } else {
-            this.comment.clear().append(comment);
+            this.comment.clear().write(comment.toString().getBytes(StandardCharsets.UTF_8));
         }
         return this;
     }
@@ -224,7 +268,7 @@ public class HexDumpBytes
             while (lineLength() < numberWrap * 3L - 3) this.text.append("   ");
             while (lineLength() < numberWrap * 3L) this.text.append(' ');
             this.text.append("# ");
-            this.text.append(comment);
+            this.text.write(comment);
             comment.clear();
         }
         this.text.append('\n');
@@ -1877,23 +1921,28 @@ public class HexDumpBytes
 
     private static class TextBytesReader extends Reader {
         private final Reader reader;
-        private final Bytes<?> base;
+        private final OutputStreamWriter capture;
 
         public TextBytesReader(Reader reader, Bytes<?> base) {
             this.reader = reader;
-            this.base = base;
+            this.capture = new OutputStreamWriter(base.outputStream(), StandardCharsets.UTF_8);
         }
 
         @Override
         public int read(char[] cbuf, int off, int len) throws IOException {
             int len2 = reader.read(cbuf, off, len);
-            base.append(new String(cbuf, off, len)); // TODO Optimise
+            if (len2 > 0)
+                capture.write(cbuf, off, len2);
             return len2;
         }
 
         @Override
         public void close() throws IOException {
-            reader.close();
+            try {
+                capture.close();
+            } finally {
+                reader.close();
+            }
         }
     }
 }

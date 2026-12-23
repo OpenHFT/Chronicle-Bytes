@@ -36,15 +36,14 @@ public class ByteStringReader extends Reader {
     /**
      * Reads a single byte from the underlying ByteStringParser.
      *
-     * @return The next byte of data, or -1 if the end of the stream is reached.
+     * @return the next unsigned byte, or -1 at end of input
+     * @throws ClosedIllegalStateException    if the backing source has been released
+     * @throws ThreadingIllegalStateException if this resource was accessed by multiple threads in an unsafe way
      */
     @Override
     public int read() {
-        try {
-            return in.readRemaining() > 0 ? in.readUnsignedByte() : -1;
-        } catch (IllegalStateException e) {
-            return -1;
-        }
+        throwExceptionIfReleased(in);
+        return in.readRemaining() > 0 ? in.readUnsignedByte() : -1;
     }
 
     /**
@@ -52,19 +51,22 @@ public class ByteStringReader extends Reader {
      *
      * @param n The number of bytes to be skipped.
      * @return The actual number of bytes skipped.
-     * @throws IOException if an I/O error occurs.
+     * @throws ClosedIllegalStateException if the backing source has been released
+     * @throws IOException                 if an I/O error occurs.
      */
     @Override
     public long skip(long n)
             throws IOException {
+        throwExceptionIfReleased(in);
         long len = Math.min(in.readRemaining(), n);
         try {
             in.readSkip(len);
-
+            return len;
+        } catch (ClosedIllegalStateException e) {
+            throw e;
         } catch (BufferUnderflowException | IllegalStateException e) {
             throw new IOException(e);
         }
-        return len;
     }
 
     /**
@@ -74,21 +76,24 @@ public class ByteStringReader extends Reader {
      * @param off  Offset at which to start storing characters.
      * @param len  Maximum number of characters to read.
      * @return The number of characters read, or -1 if the end of the stream has been reached.
-     * @throws IOException If an I/O error occurs.
+     * @throws ClosedIllegalStateException if the backing source has been released
+     * @throws IOException                 If an I/O error occurs.
      */
     @Override
     public int read(char[] cbuf, @NonNegative int off, @NonNegative int len)
             throws IOException {
+        throwExceptionIfReleased(in);
         try {
             return in.read(cbuf, off, len);
-
+        } catch (ClosedIllegalStateException e) {
+            throw e;
         } catch (IllegalStateException e) {
             throw new IOException(e);
         }
     }
 
     /**
-     * Closes the reader and releases any system resources associated with it.
+     * Closing this view leaves ownership of the backing Bytes with the caller.
      */
     @Override
     public void close() {
