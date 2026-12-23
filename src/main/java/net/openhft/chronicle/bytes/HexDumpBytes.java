@@ -311,6 +311,7 @@ public class HexDumpBytes
 
     @Override
     public boolean compareAndSwapInt(@NonNegative long offset, int expected, int value) throws BufferOverflowException, IllegalStateException {
+        requireNonNegative(offset);
         if (base.compareAndSwapInt(offset & MASK, expected, value)) {
             copyToText(offset & MASK, offset >>> 32, 4);
             return true;
@@ -320,6 +321,7 @@ public class HexDumpBytes
 
     @Override
     public void testAndSetInt(@NonNegative long offset, int expected, int value) throws IllegalStateException, BufferOverflowException {
+        requireNonNegative(offset);
         long off = offset & MASK;
         base.testAndSetInt(off, expected, value);
         copyToText(off, offset >>> 32, 4);
@@ -327,6 +329,7 @@ public class HexDumpBytes
 
     @Override
     public boolean compareAndSwapLong(@NonNegative long offset, long expected, long value) throws BufferOverflowException, IllegalStateException {
+        requireNonNegative(offset);
         if (base.compareAndSwapLong(offset & MASK, expected, value)) {
             copyToText(offset & MASK, offset >>> 32, 8);
             return true;
@@ -554,12 +557,15 @@ public class HexDumpBytes
 
     @Override
     public @NotNull Bytes<Void> zeroOut(@NonNegative long start, @NonNegative long end) throws IllegalStateException {
+        requireNonNegative(start);
+        requireNonNegative(end);
         return base.zeroOut(start & MASK, end & MASK);
     }
 
     @Override
     @NotNull
     public Bytes<Void> readPosition(@NonNegative long position) throws BufferUnderflowException, IllegalStateException {
+        requireNonNegative(position);
         base.readPosition(position & MASK);
         text.readPosition(position >>> 32);
         return this;
@@ -568,6 +574,7 @@ public class HexDumpBytes
     @Override
     @NotNull
     public Bytes<Void> readLimit(@NonNegative long limit) throws BufferUnderflowException {
+        requireNonNegative(limit);
         base.readLimit(limit & MASK);
         text.readPosition(limit >>> 32);
         return this;
@@ -902,6 +909,7 @@ public class HexDumpBytes
 
     @Override
     public long lengthWritten(long startPosition) {
+        requireNonNegative(startPosition);
         return base.writePosition() - (startPosition & MASK);
     }
 

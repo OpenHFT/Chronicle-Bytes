@@ -117,4 +117,32 @@ public class HexDumpBytesTest extends BytesTestCommon {
             }
         }
     }
+
+    @Test
+    public void negativeCasAndCursorOperationsRejectBeforeMasking() {
+        HexDumpBytes hex = new HexDumpBytes();
+        try {
+            hex.writeInt(0, 0x12345678);
+            hex.writeLong(8, 0x1122334455667788L);
+            expectIae(() -> hex.compareAndSwapInt(-1L, 0, 1));
+            expectIae(() -> hex.testAndSetInt(-1L, 0, 1));
+            expectIae(() -> hex.compareAndSwapLong(-1L, 0L, 1L));
+            expectIae(() -> hex.zeroOut(-1L, 4L));
+            expectIae(() -> hex.zeroOut(0L, -1L));
+            expectIae(() -> hex.readPosition(-1L));
+            expectIae(() -> hex.readLimit(-1L));
+            expectIae(() -> hex.lengthWritten(-1L));
+        } finally {
+            hex.releaseLast();
+        }
+    }
+
+    private static void expectIae(Runnable r) {
+        try {
+            r.run();
+        } catch (IllegalArgumentException expected) {
+            return;
+        }
+        throw new AssertionError("Expected IllegalArgumentException");
+    }
 }
