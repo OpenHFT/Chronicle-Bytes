@@ -32,4 +32,28 @@ public class Parse8bitVariantsTest extends BytesTestCommon {
             beta.releaseLast();
         }
     }
+
+    @Test
+    public void parse8bitIntoReusedUtf16InflatedStringBuilder() {
+        Bytes<?> ascii = Bytes.from("latin1Token!");
+        Bytes<?> highLatin1 = Bytes.allocateElasticOnHeap(16);
+        try {
+            highLatin1.writeUnsignedByte(0xC9); // 'É'
+            highLatin1.writeUnsignedByte(0xDF); // 'ß'
+            highLatin1.writeUnsignedByte(' ');
+
+            // Force StringBuilder internal coder to UTF16 on +CompactStrings JVMs, then clear and reuse
+            StringBuilder inflated = new StringBuilder("\u221a\u65e5");
+            inflated.setLength(0);
+
+            BytesInternal.parse8bit(ascii, inflated, StopCharTesters.NON_ALPHA_DIGIT);
+            assertEquals("latin1Token", inflated.toString());
+
+            BytesInternal.parse8bit(highLatin1, inflated, StopCharTesters.SPACE_STOP);
+            assertEquals("\u00C9\u00DF", inflated.toString());
+        } finally {
+            ascii.releaseLast();
+            highLatin1.releaseLast();
+        }
+    }
 }

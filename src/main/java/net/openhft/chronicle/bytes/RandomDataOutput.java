@@ -585,7 +585,7 @@ public interface RandomDataOutput<R extends RandomDataOutput<R>> extends RandomC
 
     /**
      * Writes a portion of a string to this RandomDataOutput at the given position.
-     * The length of the string is encoded using a stop-bit encoding scheme.
+     * The length uses stop-bit encoding. Each UTF-16 code unit above U+00FF is written as a question mark.
      *
      * @param position the position at which the string should be written.
      * @param s        the string to write.

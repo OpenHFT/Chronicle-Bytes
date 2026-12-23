@@ -22,4 +22,5 @@ A property is considered enabled if it is present (for example `-Dflag`) or set 
 | `timestamp.dir` | `OS.TMP` | Directory used for timestamp-based temporary files. | `_TIME_STAMP_DIR_` (String)
 | `timestamp.path` | `unknown` | Full path to the timestamp file under `timestamp.dir`. | `_TIME_STAMP_PATH_` (String)
 | `bytes.max-array-len` | `16777216` | Maximum array length accepted when reading variable-sized data into on-heap arrays. | `_MAX_ARRAY_LEN_` (int)
+| `bytes.utf8.rejectOverlong` | `false` | Rejects overlong 2- and 3-byte UTF-8 sequences (including Java modified UTF-8 NUL) with `UTFDataFormatRuntimeException` / `UTFDataFormatException` on length-prefixed, comparison, and two-argument stop-tester reads. Accepts `true`/`false`/`yes`/`no`/`t`/`f`/`y`/`n`/`on`/`off`/`1`/`0` (case-insensitive, bare property enables); unrecognized spellings log a `WARN` and fall back to `false`. Overlong 4-byte sequences and single-argument stop-tester reads always reject overlong encodings. | `REJECT_OVERLONG_UTF8` (boolean)
 |===
