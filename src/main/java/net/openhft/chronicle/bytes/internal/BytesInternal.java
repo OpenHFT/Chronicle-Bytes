@@ -1941,8 +1941,9 @@ enum BytesInternal {
         int endIndex;
         if (num < 0) {
             if (num == Long.MIN_VALUE) {
+                out.rawWriteByte((byte) '-');
                 numberBuffer = MIN_VALUE_TEXT;
-                endIndex = MIN_VALUE_TEXT.length;
+                endIndex = 1;
             } else {
                 out.rawWriteByte((byte) '-');
                 num = -num;
@@ -2032,8 +2033,10 @@ enum BytesInternal {
         int endIndex;
         if (num < 0) {
             if (num == Long.MIN_VALUE) {
+                out.writeByte(offset++, (byte) '-');
+                width--;
                 numberBuffer = MIN_VALUE_TEXT;
-                endIndex = MIN_VALUE_TEXT.length;
+                endIndex = 1;
             } else {
                 out.writeByte(offset++, (byte) '-');
                 num = -num;
