@@ -128,8 +128,18 @@ public class UncheckedNativeBytes<U>
             throws IllegalStateException, BufferUnderflowException {
         if (from < 0 || to < 0 || length < 0) throw new IllegalArgumentException();
         if (length == 0) return;
-        ensureCapacity(Math.addExact(to, length));
-        bytesStore.move(from - start(), to - start(), length);
+        long start = start();
+        long end = Math.addExact(to, length);
+        long fromRel = from - start;
+        long toRel = to - start;
+        long storeCap = bytesStore.realCapacity();
+        if (fromRel < 0 || fromRel > storeCap || length > storeCap - fromRel || toRel < 0)
+            throw new IllegalArgumentException("move range exceeds store capacity " + storeCap);
+        if ((!isElastic() || bytesStore instanceof MappedBytesStore)
+                && (toRel > storeCap || length > storeCap - toRel))
+            throw new IllegalArgumentException("move range exceeds store capacity " + storeCap);
+        ensureCapacity(end);
+        bytesStore.move(fromRel, toRel, length);
     }
 
     @NotNull
