@@ -264,26 +264,19 @@ public class NativeBytesStore<U>
     }
 
     /**
-     * Cold path for an accessor that hit {@code memory == null}: reports a released store as
-     * {@link ClosedIllegalStateException}, as {@link HeapBytesStore} does, and otherwise returns the original exception.
-     */
-    private NullPointerException releasedOrRethrow(NullPointerException ifReleased)
-            throws ClosedIllegalStateException {
-        throwExceptionIfReleased();
-        return ifReleased;
-    }
-
-    /**
-     * Returns {@code memory}, reporting a released store as {@link ClosedIllegalStateException}. Bulk methods call it
-     * once on entry to check this receiver store. Callers must hold reservations on all participating stores
-     * (including any source store passed to {@code write8bit}) for the duration of the operation.
+     * Returns {@code memory}, reporting a released store as {@link ClosedIllegalStateException}, as
+     * {@link HeapBytesStore} does. Bulk methods call it once on entry to check this receiver store. Callers must hold
+     * reservations on all participating stores (including any source store passed to {@code write8bit}) for the
+     * duration of the operation.
      */
     @NotNull
     public final Memory memoryOrThrow()
             throws ClosedIllegalStateException {
         final Memory mem = this.memory;
-        if (mem == null)
-            throw releasedOrRethrow(new NullPointerException("memory"));
+        if (mem == null) {
+            throwExceptionIfReleased();
+            throw new NullPointerException("memory");
+        }
         return mem;
     }
 
@@ -371,31 +364,19 @@ public class NativeBytesStore<U>
     @Override
     public boolean compareAndSwapInt(@NonNegative long offset, int expected, int value)
             throws ClosedIllegalStateException, ThreadingIllegalStateException {
-        try {
-            return memory.compareAndSwapInt(address + translate(offset), expected, value);
-        } catch (NullPointerException ifReleased) {
-            throw releasedOrRethrow(ifReleased);
-        }
+        return memoryOrThrow().compareAndSwapInt(address + translate(offset), expected, value);
     }
 
     @Override
     public void testAndSetInt(@NonNegative long offset, int expected, int value)
             throws ClosedIllegalStateException {
-        try {
-            memory.testAndSetInt(address + translate(offset), offset, expected, value);
-        } catch (NullPointerException ifReleased) {
-            throw releasedOrRethrow(ifReleased);
-        }
+        memoryOrThrow().testAndSetInt(address + translate(offset), offset, expected, value);
     }
 
     @Override
     public boolean compareAndSwapLong(@NonNegative long offset, long expected, long value)
             throws ClosedIllegalStateException, ThreadingIllegalStateException {
-        try {
-            return memory.compareAndSwapLong(address + translate(offset), expected, value);
-        } catch (NullPointerException ifReleased) {
-            throw releasedOrRethrow(ifReleased);
-        }
+        return memoryOrThrow().compareAndSwapLong(address + translate(offset), expected, value);
     }
 
     /**
@@ -411,11 +392,7 @@ public class NativeBytesStore<U>
 
     @Override
     public byte readByte(@NonNegative long offset) {
-        try {
-            return memory.readByte(address + translate(offset));
-        } catch (NullPointerException ifReleased) {
-            throw releasedOrRethrow(ifReleased);
-        }
+        return memoryOrThrow().readByte(address + translate(offset));
     }
 
     @Override
@@ -426,219 +403,135 @@ public class NativeBytesStore<U>
 
     @Override
     public short readShort(@NonNegative long offset) {
-        try {
-            return memory.readShort(address + translate(offset));
-        } catch (NullPointerException ifReleased) {
-            throw releasedOrRethrow(ifReleased);
-        }
+        return memoryOrThrow().readShort(address + translate(offset));
     }
 
     @Override
     public int readInt(@NonNegative long offset) {
-        try {
-            return memory.readInt(address + translate(offset));
-        } catch (NullPointerException ifReleased) {
-            throw releasedOrRethrow(ifReleased);
-        }
+        return memoryOrThrow().readInt(address + translate(offset));
     }
 
     @Override
     public long readLong(@NonNegative long offset) {
-        try {
-            long addr = this.address;
-            assert addr != 0;
-            return memory.readLong(addr + translate(offset));
-        } catch (NullPointerException ifReleased) {
-            throw releasedOrRethrow(ifReleased);
-        }
+        final Memory mem = memoryOrThrow();
+        long addr = this.address;
+        assert addr != 0;
+        return mem.readLong(addr + translate(offset));
     }
 
     @Override
     public float readFloat(@NonNegative long offset) {
-        try {
-            return memory.readFloat(address + translate(offset));
-        } catch (NullPointerException ifReleased) {
-            throw releasedOrRethrow(ifReleased);
-        }
+        return memoryOrThrow().readFloat(address + translate(offset));
     }
 
     @Override
     public double readDouble(@NonNegative long offset) {
-        try {
-            return memory.readDouble(address + translate(offset));
-        } catch (NullPointerException ifReleased) {
-            throw releasedOrRethrow(ifReleased);
-        }
+        return memoryOrThrow().readDouble(address + translate(offset));
     }
 
     @Override
     public byte readVolatileByte(@NonNegative long offset) {
-        try {
-            return memory.readVolatileByte(address + translate(offset));
-        } catch (NullPointerException ifReleased) {
-            throw releasedOrRethrow(ifReleased);
-        }
+        return memoryOrThrow().readVolatileByte(address + translate(offset));
     }
 
     @Override
     public short readVolatileShort(@NonNegative long offset) {
-        try {
-            return memory.readVolatileShort(address + translate(offset));
-        } catch (NullPointerException ifReleased) {
-            throw releasedOrRethrow(ifReleased);
-        }
+        return memoryOrThrow().readVolatileShort(address + translate(offset));
     }
 
     @Override
     public int readVolatileInt(@NonNegative long offset) {
-        try {
-            return memory.readVolatileInt(address + translate(offset));
-        } catch (NullPointerException ifReleased) {
-            throw releasedOrRethrow(ifReleased);
-        }
+        return memoryOrThrow().readVolatileInt(address + translate(offset));
     }
 
     @Override
     public long readVolatileLong(@NonNegative long offset) {
-        try {
-            return memory.readVolatileLong(address + translate(offset));
-        } catch (NullPointerException ifReleased) {
-            throw releasedOrRethrow(ifReleased);
-        }
+        return memoryOrThrow().readVolatileLong(address + translate(offset));
     }
 
     @NotNull
     @Override
     public NativeBytesStore<U> writeByte(@NonNegative long offset, byte i8) throws ClosedIllegalStateException, ThreadingIllegalStateException {
-        try {
-            memory.writeByte(address + translate(offset), i8);
-            return this;
-        } catch (NullPointerException ifReleased) {
-            throw releasedOrRethrow(ifReleased);
-        }
+        memoryOrThrow().writeByte(address + translate(offset), i8);
+        return this;
     }
 
     @NotNull
     @Override
     public NativeBytesStore<U> writeShort(@NonNegative long offset, short i16) throws ClosedIllegalStateException, ThreadingIllegalStateException {
-        try {
-            memory.writeShort(address + translate(offset), i16);
-            return this;
-        } catch (NullPointerException ifReleased) {
-            throw releasedOrRethrow(ifReleased);
-        }
+        memoryOrThrow().writeShort(address + translate(offset), i16);
+        return this;
     }
 
     @NotNull
     @Override
     public NativeBytesStore<U> writeInt(@NonNegative long offset, int i32)
             throws ClosedIllegalStateException, ThreadingIllegalStateException {
-        try {
-            memory.writeInt(address + translate(offset), i32);
-            return this;
-        } catch (NullPointerException e) {
-            throwExceptionIfReleased();
-            throw e;
-        }
+        memoryOrThrow().writeInt(address + translate(offset), i32);
+        return this;
     }
 
     @NotNull
     @Override
     public NativeBytesStore<U> writeOrderedInt(@NonNegative long offset, int i) {
-        try {
-            memory.writeOrderedInt(address + translate(offset), i);
-            return this;
-        } catch (NullPointerException ifReleased) {
-            throw releasedOrRethrow(ifReleased);
-        }
+        memoryOrThrow().writeOrderedInt(address + translate(offset), i);
+        return this;
     }
 
     @NotNull
     @Override
     public NativeBytesStore<U> writeLong(@NonNegative long offset, long i64) throws ClosedIllegalStateException, ThreadingIllegalStateException {
-        try {
-            memory.writeLong(address + translate(offset), i64);
-            return this;
-        } catch (NullPointerException ifReleased) {
-            throw releasedOrRethrow(ifReleased);
-        }
+        memoryOrThrow().writeLong(address + translate(offset), i64);
+        return this;
     }
 
     @NotNull
     @Override
     public NativeBytesStore<U> writeOrderedLong(@NonNegative long offset, long i) throws ClosedIllegalStateException, ThreadingIllegalStateException {
-        try {
-            memory.writeOrderedLong(address + translate(offset), i);
-            return this;
-        } catch (NullPointerException ifReleased) {
-            throw releasedOrRethrow(ifReleased);
-        }
+        memoryOrThrow().writeOrderedLong(address + translate(offset), i);
+        return this;
     }
 
     @NotNull
     @Override
     public NativeBytesStore<U> writeFloat(@NonNegative long offset, float f) throws ClosedIllegalStateException, ThreadingIllegalStateException {
-        try {
-            memory.writeFloat(address + translate(offset), f);
-            return this;
-        } catch (NullPointerException ifReleased) {
-            throw releasedOrRethrow(ifReleased);
-        }
+        memoryOrThrow().writeFloat(address + translate(offset), f);
+        return this;
     }
 
     @NotNull
     @Override
     public NativeBytesStore<U> writeDouble(@NonNegative long offset, double d) throws ClosedIllegalStateException, ThreadingIllegalStateException {
-        try {
-            memory.writeDouble(address + translate(offset), d);
-            return this;
-        } catch (NullPointerException ifReleased) {
-            throw releasedOrRethrow(ifReleased);
-        }
+        memoryOrThrow().writeDouble(address + translate(offset), d);
+        return this;
     }
 
     @NotNull
     @Override
     public NativeBytesStore<U> writeVolatileByte(@NonNegative long offset, byte i8) throws ClosedIllegalStateException, ThreadingIllegalStateException {
-        try {
-            memory.writeVolatileByte(address + translate(offset), i8);
-            return this;
-        } catch (NullPointerException ifReleased) {
-            throw releasedOrRethrow(ifReleased);
-        }
+        memoryOrThrow().writeVolatileByte(address + translate(offset), i8);
+        return this;
     }
 
     @NotNull
     @Override
     public NativeBytesStore<U> writeVolatileShort(@NonNegative long offset, short i16) throws ClosedIllegalStateException, ThreadingIllegalStateException {
-        try {
-            memory.writeVolatileShort(address + translate(offset), i16);
-            return this;
-        } catch (NullPointerException ifReleased) {
-            throw releasedOrRethrow(ifReleased);
-        }
+        memoryOrThrow().writeVolatileShort(address + translate(offset), i16);
+        return this;
     }
 
     @NotNull
     @Override
     public NativeBytesStore<U> writeVolatileInt(@NonNegative long offset, int i32) throws ClosedIllegalStateException, ThreadingIllegalStateException {
-        try {
-            memory.writeVolatileInt(address + translate(offset), i32);
-            return this;
-        } catch (NullPointerException ifReleased) {
-            throw releasedOrRethrow(ifReleased);
-        }
+        memoryOrThrow().writeVolatileInt(address + translate(offset), i32);
+        return this;
     }
 
     @NotNull
     @Override
     public NativeBytesStore<U> writeVolatileLong(@NonNegative long offset, long i64) throws ClosedIllegalStateException, ThreadingIllegalStateException {
-        try {
-            memory.writeVolatileLong(address + translate(offset), i64);
-            return this;
-        } catch (NullPointerException ifReleased) {
-            throw releasedOrRethrow(ifReleased);
-        }
+        memoryOrThrow().writeVolatileLong(address + translate(offset), i64);
+        return this;
     }
 
     @NotNull
@@ -651,12 +544,8 @@ public class NativeBytesStore<U>
         requireNonNull(byteArray);
         Longs.requireNonNegative(offset);
         Longs.requireNonNegative(length);
-        try {
-            memory.copyMemory(byteArray, offset, address + translate(offsetInRDO), length);
-            return this;
-        } catch (NullPointerException ifReleased) {
-            throw releasedOrRethrow(ifReleased);
-        }
+        memoryOrThrow().copyMemory(byteArray, offset, address + translate(offsetInRDO), length);
+        return this;
     }
 
     @Override
@@ -667,11 +556,7 @@ public class NativeBytesStore<U>
             memoryCopyMemory(Jvm.address(bytes) + offset, address + translate(offsetInRDO), length);
 
         } else {
-            try {
-                memory.copyMemory(bytes.array(), offset, address + translate(offsetInRDO), length);
-            } catch (NullPointerException ifReleased) {
-                throw releasedOrRethrow(ifReleased);
-            }
+            memoryOrThrow().copyMemory(bytes.array(), offset, address + translate(offsetInRDO), length);
         }
     }
 
@@ -988,12 +873,8 @@ public class NativeBytesStore<U>
         requireNonNull(bytes);
         int len = Maths.toUInt31(Math.min(length, requireNonNegative(readLimit() - offsetInRDI)));
 
-        try {
-            memory.readBytes(this.address + translate(offsetInRDI), bytes, offset, len);
-            return len;
-        } catch (NullPointerException ifReleased) {
-            throw releasedOrRethrow(ifReleased);
-        }
+        memoryOrThrow().readBytes(this.address + translate(offsetInRDI), bytes, offset, len);
+        return len;
     }
 
     @Override

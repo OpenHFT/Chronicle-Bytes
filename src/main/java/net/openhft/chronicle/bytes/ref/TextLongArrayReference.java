@@ -123,6 +123,10 @@ public class TextLongArrayReference extends AbstractReference implements Byteabl
         }
     }
 
+    /**
+     * Raises the {@code used} metadata field to {@code usedAtLeast} without modifying array elements;
+     * smaller values leave it unchanged.
+     */
     @Override
     public void setMaxUsed(long usedAtLeast)
             throws IllegalStateException {
@@ -254,6 +258,10 @@ public class TextLongArrayReference extends AbstractReference implements Byteabl
         return bytesStore == null;
     }
 
+    /**
+     * Releases the backing-store reservation and clears this binding without closing the reference,
+     * so it can be rebound.
+     */
     @Override
     public void reset()
             throws IllegalStateException {

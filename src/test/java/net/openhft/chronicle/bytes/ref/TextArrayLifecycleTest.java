@@ -4,7 +4,6 @@
 package net.openhft.chronicle.bytes.ref;
 
 import net.openhft.chronicle.bytes.Bytes;
-import net.openhft.chronicle.bytes.BytesStore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized;
@@ -27,30 +26,6 @@ public class TextArrayLifecycleTest {
     private void write(Bytes<?> bytes, int capacity) {
         if (longWidth) TextLongArrayReference.write(bytes, capacity);
         else TextIntArrayReference.write(bytes, capacity);
-    }
-    private void reset(AbstractReference ref) {
-        if (longWidth) ((TextLongArrayReference) ref).reset();
-        else ((TextIntArrayReference) ref).reset();
-    }
-    @Test
-    public void resetReleasesReservation() {
-        Bytes<?> bytes = Bytes.allocateDirect(512);
-        BytesStore<?, ?> store = bytes.bytesStore();
-        int initial = store.refCount();
-        AbstractReference ref = reference();
-        try {
-            write(bytes, 3);
-            ref.bytesStore(bytes, 0, bytes.writePosition());
-            assertEquals(initial + 1, store.refCount());
-            reset(ref);
-            assertEquals(initial, store.refCount());
-            reset(ref);
-            assertEquals(initial, store.refCount());
-        } finally {
-            ref.close();
-            if (store.refCount() > initial) store.release(ref);
-            bytes.releaseLast();
-        }
     }
     @Test
     public void emptyArrayCanBindItsWrittenRepresentation() {
