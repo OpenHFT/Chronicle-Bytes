@@ -765,7 +765,11 @@ enum BytesInternal {
                     if (limit - offset < 3)
                         throw new UTFDataFormatRuntimeException(
                                 MALFORMED_INPUT_PARTIAL_CHARACTER_AT_END);
-                    int cp = decodeUtf8Supplementary(c, input.readUnsignedByte(offset), input.readUnsignedByte(offset + 1), input.readUnsignedByte(offset + 2));
+                    int cp = decodeUtf8Supplementary(
+                            c,
+                            input.readUnsignedByte(offset),
+                            input.readUnsignedByte(offset + 1),
+                            input.readUnsignedByte(offset + 2));
                     if (cp < 0)
                         throw newUTFDataFormatRuntimeException(offset - limit + utfLen - 1, "");
                     offset += 3;
