@@ -1932,6 +1932,8 @@ enum BytesInternal {
 
     public static void appendDecimal(@NotNull ByteStringAppender out, long num, int decimalPlaces)
             throws BufferOverflowException, ClosedIllegalStateException, ArithmeticException, IllegalArgumentException, ThreadingIllegalStateException {
+        if (decimalPlaces < 0)
+            throw new IllegalArgumentException("decimalPlaces must not be negative: " + decimalPlaces);
         if (decimalPlaces == 0) {
             appendBase10(out, num);
             return;
@@ -1997,22 +1999,27 @@ enum BytesInternal {
     public static void append(@NotNull RandomDataOutput out, @NonNegative long offset, long num, int digits)
             throws BufferOverflowException, IllegalArgumentException, ClosedIllegalStateException, ThreadingIllegalStateException {
         boolean negative = num < 0;
-        num = Math.abs(num);
-
-        for (int i = digits - 1; i > 0; i--) {
-            out.writeByte(offset + i, (byte) (num % 10 + '0'));
-            num /= 10;
-        }
-        if (negative) {
-            if (num != 0)
-                numberTooLarge(digits);
-            out.writeByte(offset, (byte) '-');
-
+        byte[] numberBuffer;
+        int endIndex;
+        if (num == Long.MIN_VALUE) {
+            numberBuffer = MIN_VALUE_TEXT;
+            endIndex = 1;
         } else {
-            if (num > 9)
-                numberTooLarge(digits);
-            out.writeByte(offset, (byte) (num % 10 + '0'));
+            numberBuffer = BYTE_ARRAY_TL.get();
+            endIndex = appendLong1(numberBuffer, negative ? -num : num);
         }
+        int numDigits = numberBuffer.length - endIndex;
+        int required = negative ? numDigits + 1 : numDigits;
+        if (required > digits)
+            numberTooLarge(digits);
+
+        if (negative) {
+            out.writeByte(offset++, (byte) '-');
+            digits--;
+        }
+        while (digits-- > numDigits)
+            out.writeByte(offset++, (byte) '0');
+        out.write(offset, numberBuffer, endIndex, numDigits);
     }
 
     /**
@@ -2024,54 +2031,54 @@ enum BytesInternal {
      */
     public static void appendDecimal(@NotNull RandomDataOutput out, long num, @NonNegative long offset, int decimalPlaces, int width)
             throws IORuntimeException, IllegalArgumentException, BufferOverflowException, ArithmeticException, ClosedIllegalStateException, ThreadingIllegalStateException {
+        if (decimalPlaces < 0)
+            throw new IllegalArgumentException("decimalPlaces must not be negative: " + decimalPlaces);
         if (decimalPlaces == 0) {
             append(out, offset, num, width);
             return;
         }
 
-        byte[] numberBuffer = BYTE_ARRAY_TL.get();
+        boolean negative = num < 0;
+        byte[] numberBuffer;
         int endIndex;
-        if (num < 0) {
-            if (num == Long.MIN_VALUE) {
-                out.writeByte(offset++, (byte) '-');
-                width--;
-                numberBuffer = MIN_VALUE_TEXT;
-                endIndex = 1;
-            } else {
-                out.writeByte(offset++, (byte) '-');
-                num = -num;
-                endIndex = appendLong1(numberBuffer, num);
-            }
+        if (num == Long.MIN_VALUE) {
+            numberBuffer = MIN_VALUE_TEXT;
+            endIndex = 1;
         } else {
-            endIndex = appendLong1(numberBuffer, num);
+            numberBuffer = BYTE_ARRAY_TL.get();
+            endIndex = appendLong1(numberBuffer, negative ? -num : num);
         }
         int digits = numberBuffer.length - endIndex;
+        long availableWidth = negative ? width - 1L : width;
 
         if (decimalPlaces >= digits) {
-            int numDigitsRequired = 2 + decimalPlaces;
-            if (numDigitsRequired > width)
+            if (decimalPlaces + 2L > availableWidth)
                 throw new IllegalArgumentException("Value do not fit in " + width + " digits");
+            if (negative)
+                out.writeByte(offset++, (byte) '-');
             out.writeUnsignedByte(offset++, '0');
             out.writeUnsignedByte(offset++, '.');
             while (decimalPlaces-- > digits)
                 out.writeUnsignedByte(offset++, '0');
             out.write(offset, numberBuffer, endIndex, digits);
             return;
-        } else {
-            int numDigitsRequired = digits + 1;
-            if (numDigitsRequired > width)
-                throw new IllegalArgumentException("Value do not fit in " + width + " digits");
         }
 
-        while (width-- > (digits + 1)) {
+        int numDigitsRequired = digits + 1;
+        if (numDigitsRequired > availableWidth)
+            throw new IllegalArgumentException("Value do not fit in " + width + " digits");
+
+        if (negative)
+            out.writeByte(offset++, (byte) '-');
+        while (availableWidth-- > numDigitsRequired) {
             out.writeUnsignedByte(offset++, '0');
         }
 
-        int decimalLength = numberBuffer.length - endIndex - decimalPlaces;
+        int decimalLength = digits - decimalPlaces;
         out.write(offset, numberBuffer, endIndex, decimalLength);
         offset += decimalLength;
         out.writeUnsignedByte(offset++, '.');
-        out.write(offset, numberBuffer, endIndex + decimalLength, digits - decimalLength);
+        out.write(offset, numberBuffer, endIndex + decimalLength, decimalPlaces);
     }
 
     private static void numberTooLarge(int digits)
