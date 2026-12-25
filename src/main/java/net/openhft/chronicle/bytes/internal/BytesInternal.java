@@ -80,6 +80,7 @@ enum BytesInternal {
     private static final String NAN = "NaN";
     private static final String MALFORMED_INPUT_PARTIAL_CHARACTER_AT_END = "malformed input: partial character at end";
     private static final String MALFORMED_INPUT_AROUND_BYTE = "malformed input around byte ";
+    private static final String OVERLONG = "overlong ";
     private static final String WAS = " was ";
     private static final String CAN_T_PARSE_FLEXIBLE_LONG_WITHOUT_PRECISION_LOSS = "Can't parse flexible long without precision loss: ";
     private static final byte[] MIN_VALUE_TEXT = ("" + Long.MIN_VALUE).getBytes(ISO_8859_1);
@@ -661,16 +662,16 @@ enum BytesInternal {
                 utfLen |= (b & 0x7FL) << count;
                 count += 7;
             }
-            if (b != 0) {
-                if (count > 56)
-                    throw new IORuntimeException(
-                            "Cannot read more than 9 stop bits of positive value");
-                utfLen |= (b << count);
-            } else {
+            if (b == 0) {
                 if (count > 63)
                     throw new IORuntimeException(
                             "Cannot read more than 10 stop bits of negative value");
                 utfLen = ~utfLen;
+            } else if (count > 56) {
+                throw new IORuntimeException(
+                        "Cannot read more than 9 stop bits of positive value");
+            } else {
+                utfLen |= (b << count);
             }
         }
         if (utfLen < 0)
@@ -725,7 +726,7 @@ enum BytesInternal {
                 case 13: {
                     /* 110x xxxx 10xx xxxx */
                     if (REJECT_OVERLONG_UTF8 && c < 0xC2)
-                        throw newUTFDataFormatRuntimeException(offset - limit + utfLen - 1, "overlong " + c);
+                        throw newUTFDataFormatRuntimeException(offset - limit + utfLen - 1, OVERLONG + c);
                     if (offset == limit)
                         throw new UTFDataFormatRuntimeException(
                                 MALFORMED_INPUT_PARTIAL_CHARACTER_AT_END);
@@ -782,6 +783,39 @@ enum BytesInternal {
             charI++;
         }
         return offset == limit && charI == other.length();
+    }
+
+    public static <T extends Appendable & CharSequence> long readMultiByteUtf8(
+            @NotNull RandomDataInput input, @NonNegative long offset, long limit, long utfLen, @NotNull T sb)
+            throws IORuntimeException, IllegalArgumentException, BufferUnderflowException, ArithmeticException, ClosedIllegalStateException {
+        long b;
+        int count = 7;
+        do {
+            if (offset >= limit)
+                throw new BufferUnderflowException();
+            b = input.readByte(offset++);
+            if (b >= 0)
+                break;
+            if (count == 63)
+                throw new IORuntimeException("UTF-8 length exceeds ten stop-bit bytes");
+            utfLen |= (b & 0x7FL) << count;
+            count += 7;
+        } while (true);
+        if (b == 0) {
+            utfLen = ~utfLen;
+        } else if (count > 56) {
+            throw new IORuntimeException(
+                    "Cannot read more than 9 stop bits of positive value");
+        } else {
+            utfLen |= (b << count);
+        }
+        if (utfLen == -1)
+            return ~offset;
+        int len = Maths.toUInt31(utfLen);
+        if (requireNonNegative(limit - offset) < len)
+            throw new BufferUnderflowException();
+        parseUtf8(input, offset, sb, true, len);
+        return offset + utfLen;
     }
 
     public static void parse8bit(@NonNegative long offset, @NotNull RandomDataInput bytesStore, Appendable appendable, @NonNegative int utflen)

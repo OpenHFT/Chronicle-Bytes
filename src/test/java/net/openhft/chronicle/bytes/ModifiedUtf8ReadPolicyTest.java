@@ -34,12 +34,13 @@ class ModifiedUtf8ReadPolicyTest {
             String text = "A\0Z";
             writeFrame(bytes, modifiedUtf8(text));
             if (BytesInternal.REJECT_OVERLONG_UTF8) {
-                assertThrows(IORuntimeException.class, () -> bytes.readUtf8(0, new StringBuilder()));
+                StringBuilder out = new StringBuilder();
+                assertThrows(IORuntimeException.class, () -> bytes.readUtf8(0, out));
                 assertThrows(IORuntimeException.class, () -> bytes.compareUtf8(0, text));
                 assertEquals(0L, bytes.readPosition());
                 assertThrows(IORuntimeException.class, bytes::readUtf8);
                 bytes.readPosition(0);
-                assertThrows(IORuntimeException.class, () -> bytes.readUtf8(new StringBuilder()));
+                assertThrows(IORuntimeException.class, () -> bytes.readUtf8(out));
             } else {
                 assertFrame(bytes, text);
             }
@@ -136,7 +137,7 @@ class ModifiedUtf8ReadPolicyTest {
     }
 
     @Test
-    void twoArgumentDelimiterReceivesCodePointAndRawLookahead() throws IOException {
+    void twoArgumentDelimiterReceivesCodePointAndRawLookahead() {
         for (boolean direct : new boolean[]{false, true}) {
             Bytes<?> bytes = direct ? Bytes.allocateElasticDirect() : Bytes.allocateElasticOnHeap();
             try {

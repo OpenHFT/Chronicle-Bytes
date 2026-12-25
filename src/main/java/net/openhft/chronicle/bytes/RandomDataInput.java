@@ -471,39 +471,16 @@ public interface RandomDataInput extends RandomCommon {
         AppendableUtil.setLength(sb, 0);
 
         requireNonNegative(offset);
-        long remaining = requireNonNegative(readLimit() - offset);
+        long limit = readLimit();
+        long remaining = requireNonNegative(limit - offset);
         if (remaining < 1)
             throw new BufferUnderflowException();
 
-        long utfLen;
-        if ((utfLen = readByte(offset++)) < 0) {
-            utfLen &= 0x7FL;
-            long b;
-            int count = 7;
-            do {
-                if (offset >= readLimit())
-                    throw new BufferUnderflowException();
-                b = readByte(offset++);
-                if (b >= 0)
-                    break;
-                if (count == 63)
-                    throw new IORuntimeException("UTF-8 length exceeds ten stop-bit bytes");
-                utfLen |= (b & 0x7FL) << count;
-                count += 7;
-            } while (true);
-            if (b != 0) {
-                if (count > 56)
-                    throw new IORuntimeException(
-                            "Cannot read more than 9 stop bits of positive value");
-                utfLen |= (b << count);
-            } else {
-                utfLen = ~utfLen;
-            }
-        }
-        if (utfLen == -1)
-            return ~offset;
+        long utfLen = readByte(offset++);
+        if (utfLen < 0)
+            return BytesInternal.readMultiByteUtf8(this, offset, limit, utfLen & 0x7FL, sb);
         int len = Maths.toUInt31(utfLen);
-        if (requireNonNegative(readLimit() - offset) < len)
+        if (requireNonNegative(limit - offset) < len)
             throw new BufferUnderflowException();
         BytesInternal.parseUtf8(this, offset, sb, true, len);
         return offset + utfLen;
