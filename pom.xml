@@ -22,6 +22,7 @@
 
     <properties>
         <zero.cost.assertions>disabled</zero.cost.assertions>
+        <posix.version>2026.3-SNAPSHOT</posix.version>
         <!-- Define the target coverage thresholds as properties -->
         <jacoco.line.coverage>0.710</jacoco.line.coverage>
         <jacoco.branch.coverage>0.623</jacoco.branch.coverage>
@@ -57,6 +58,7 @@
         <dependency>
             <groupId>net.openhft</groupId>
             <artifactId>posix</artifactId>
+            <!-- Requires the caller-owned mapping APIs from Posix #99. -->
         </dependency>
 
         <dependency>
@@ -349,6 +351,56 @@
 
     <profiles>
         <profile>
+            <id>build-all-posix</id>
+            <activation>
+                <property>
+                    <name>build-all</name>
+                    <value>true</value>
+                </property>
+            </activation>
+            <properties>
+                <!-- Build All installs Posix #99 on develop's version. The older published
+                     snapshot lacks FileSync and failed Bytes Javadoc in build 1440832. -->
+                <posix.version>2026.4-SNAPSHOT</posix.version>
+            </properties>
+        </profile>
+        <profile>
+            <id>default-producer-versions</id>
+            <activation>
+                <property>
+                    <name>!chronicle.pr.dependencies</name>
+                </property>
+            </activation>
+            <!-- Preserve the prerequisite pins for ordinary builds. When using an isolated BOM,
+                 each producer version is chosen independently and need not match Posix, Threads, or Enterprise. -->
+            <dependencies>
+                <dependency>
+                    <groupId>net.openhft</groupId>
+                    <artifactId>posix</artifactId>
+                    <version>${posix.version}</version>
+                </dependency>
+            </dependencies>
+        </profile>
+        <profile>
+            <id>pr-dependencies</id>
+            <activation>
+                <property>
+                    <name>chronicle.pr.dependencies</name>
+                </property>
+            </activation>
+            <dependencyManagement>
+                <dependencies>
+                    <dependency>
+                        <groupId>net.openhft</groupId>
+                        <artifactId>chronicle-bom</artifactId>
+                        <version>${chronicle.pr.dependencies}</version>
+                        <type>pom</type>
+                        <scope>import</scope>
+                    </dependency>
+                </dependencies>
+            </dependencyManagement>
+        </profile>
+        <profile>
             <id>sonar</id>
             <build>
                 <plugins>
@@ -521,6 +573,37 @@
                     </plugin>
                 </plugins>
             </build>
+        </profile>
+        <profile>
+            <id>pr-compatibility-checker</id>
+            <activation>
+                <property>
+                    <name>chronicle.pr.compatibility</name>
+                </property>
+            </activation>
+            <!-- Plugin 1.0.13 can lose javap to SIGPIPE when inherited JVM options print a startup banner.
+            Allow opting into the patched checker version while keeping existing executions and thresholds. -->
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>net.openhft</groupId>
+                        <artifactId>binary-compatibility-enforcer-plugin</artifactId>
+                        <version>${chronicle.pr.compatibility}</version>
+                    </plugin>
+                </plugins>
+            </build>
+            <pluginRepositories>
+                <pluginRepository>
+                    <id>chronicle-enterprise-snapshots</id>
+                    <url>https://nexus.chronicle.software/content/repositories/snapshots</url>
+                    <releases>
+                        <enabled>false</enabled>
+                    </releases>
+                    <snapshots>
+                        <enabled>true</enabled>
+                    </snapshots>
+                </pluginRepository>
+            </pluginRepositories>
         </profile>
     </profiles>
 </project>
