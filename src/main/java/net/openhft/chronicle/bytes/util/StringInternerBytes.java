@@ -5,7 +5,6 @@ package net.openhft.chronicle.bytes.util;
 
 import net.openhft.chronicle.bytes.Bytes;
 import net.openhft.chronicle.bytes.algo.BytesStoreHash;
-import net.openhft.chronicle.core.Jvm;
 import net.openhft.chronicle.core.Maths;
 import net.openhft.chronicle.core.annotation.NonNegative;
 import net.openhft.chronicle.core.io.ClosedIllegalStateException;
@@ -15,8 +14,6 @@ import net.openhft.chronicle.core.util.StringUtils;
 import org.jetbrains.annotations.NotNull;
 
 import java.nio.BufferUnderflowException;
-
-import static net.openhft.chronicle.bytes.BytesUtil.toCharArray;
 
 /**
  * {@link net.openhft.chronicle.core.pool.StringInterner} specialised for
@@ -30,8 +27,6 @@ import static net.openhft.chronicle.bytes.BytesUtil.toCharArray;
  * }</pre>
  */
 public class StringInternerBytes extends StringInterner {
-
-    private static final boolean JAVA9_PLUS = Jvm.isJava9Plus();
 
     /**
      * Constructs a new {@code StringInternerBytes} instance with the specified capacity.
@@ -119,15 +114,12 @@ public class StringInternerBytes extends StringInterner {
     /**
      * Creates the String for a miss, mapping each byte to the char with the same unsigned value.
      * <p>
-     * On Java 9+ the compact-string path can adopt the byte array directly. With compact
-     * strings disabled, {@link StringUtils#newStringFromBytes(byte[])} decodes it as Latin-1.
-     * Java 8 uses the existing character-array path.
+     * {@link StringUtils#newStringFromBytes(byte[])} adopts the array directly when compact strings
+     * are enabled and otherwise falls back to {@code new String(bytes, ISO_8859_1)}.
      */
     private static String newString(@NotNull final Bytes<?> bytes, @NonNegative final long position, @NonNegative final int length) {
         if (length == 0)
             return "";
-        if (!JAVA9_PLUS)
-            return StringUtils.newString(toCharArray(bytes, position, length));
         final byte[] latin1 = new byte[length];
         for (int i = 0; i < length; i++)
             latin1[i] = bytes.readByte(position + i);

@@ -13,6 +13,7 @@ import org.junit.Test;
 import java.io.File;
 import java.io.IOException;
 import java.util.Random;
+import java.util.function.BiConsumer;
 
 import static java.nio.charset.StandardCharsets.ISO_8859_1;
 import static org.junit.Assert.assertEquals;
@@ -32,29 +33,12 @@ public class StringInternerBytesTest extends BytesTestCommon {
         assertEquals(89, si.valueCount());
     }
 
-    private static Bytes<?> allocate(boolean direct) {
-        return direct ? Bytes.allocateElasticDirect(512) : Bytes.allocateElasticOnHeap(512);
-    }
-
-    @Test
-    public void missMapsEveryByteValueToTheSameChar() {
+    private static void withHeapAndDirect(int capacity, BiConsumer<StringInternerBytes, Bytes<?>> check) {
         for (boolean direct : new boolean[]{false, true}) {
-            StringInternerBytes si = new StringInternerBytes(64);
-            Bytes<?> b = allocate(direct);
+            StringInternerBytes si = new StringInternerBytes(capacity);
+            Bytes<?> b = direct ? Bytes.allocateElasticDirect(512) : Bytes.allocateElasticOnHeap(512);
             try {
-                StringBuilder expected = new StringBuilder();
-                for (int i = 0; i < 256; i++) {
-                    b.writeUnsignedByte(i);
-                    expected.append((char) i);
-                }
-                String first = si.intern(b, 256);
-                assertEquals(expected.toString(), first);
-                assertEquals(0, b.readRemaining());
-
-                // Looking the same bytes up again must give an equal String. Whether it is the pooled
-                // instance depends on BytesStore.isEqual, which is outside this class.
-                b.readPosition(0);
-                assertEquals(first, si.intern(b, 256));
+                check.accept(si, b);
             } finally {
                 b.releaseLast();
             }
@@ -64,28 +48,35 @@ public class StringInternerBytesTest extends BytesTestCommon {
     @Test
     public void missMatchesCharArrayConversionForEveryLength() {
         Random random = new Random(1);
-        for (boolean direct : new boolean[]{false, true}) {
-            StringInternerBytes si = new StringInternerBytes(256);
-            Bytes<?> b = allocate(direct);
-            try {
-                for (int length = 0; length <= 300; length++) {
-                    b.clear();
-                    b.write("pad".getBytes(ISO_8859_1));
-                    for (int i = 0; i < length; i++)
-                        b.writeUnsignedByte(random.nextInt(256));
-                    b.write("trail".getBytes(ISO_8859_1));
-                    b.readPosition(3);
-                    String expected = new String(BytesUtil.toCharArray(b, 3, length));
-
-                    String actual = si.intern(b, length);
-
-                    assertEquals("length " + length, expected, actual);
-                    assertEquals("only the interned bytes are consumed", 3L + length, b.readPosition());
-                }
-            } finally {
-                b.releaseLast();
+        withHeapAndDirect(256, (si, b) -> {
+            StringBuilder allBytesExpected = new StringBuilder(256);
+            for (int i = 0; i < 256; i++) {
+                b.writeUnsignedByte(i);
+                allBytesExpected.append((char) i);
             }
-        }
+            String first = si.intern(b, 256);
+            assertEquals(allBytesExpected.toString(), first);
+            assertEquals(0, b.readRemaining());
+            // Looking the same bytes up again must give an equal String. Whether it is the pooled
+            // instance depends on BytesStore.isEqual, which is outside this class.
+            b.readPosition(0);
+            assertEquals(first, si.intern(b, 256));
+
+            for (int length = 0; length <= 300; length++) {
+                b.clear();
+                b.write("pad".getBytes(ISO_8859_1));
+                for (int i = 0; i < length; i++)
+                    b.writeUnsignedByte(random.nextInt(256));
+                b.write("trail".getBytes(ISO_8859_1));
+                b.readPosition(3);
+                String expected = new String(BytesUtil.toCharArray(b, 3, length));
+
+                String actual = si.intern(b, length);
+
+                assertEquals("length " + length, expected, actual);
+                assertEquals("only the interned bytes are consumed", 3L + length, b.readPosition());
+            }
+        });
     }
 
     @Test
@@ -103,19 +94,13 @@ public class StringInternerBytesTest extends BytesTestCommon {
 
     @Test
     public void internedStringDoesNotAliasTheSourceBuffer() {
-        for (boolean direct : new boolean[]{false, true}) {
-            StringInternerBytes si = new StringInternerBytes(16);
-            Bytes<?> b = allocate(direct);
-            try {
-                b.write("ORDER-1".getBytes(ISO_8859_1));
-                String id = si.intern(b, 7);
-                b.clear();
-                b.write("XXXXXXX".getBytes(ISO_8859_1));
-                assertEquals("ORDER-1", id);
-            } finally {
-                b.releaseLast();
-            }
-        }
+        withHeapAndDirect(16, (si, b) -> {
+            b.write("ORDER-1".getBytes(ISO_8859_1));
+            String id = si.intern(b, 7);
+            b.clear();
+            b.write("XXXXXXX".getBytes(ISO_8859_1));
+            assertEquals("ORDER-1", id);
+        });
     }
 
     @Test
