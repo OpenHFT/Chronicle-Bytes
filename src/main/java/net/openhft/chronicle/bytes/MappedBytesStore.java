@@ -518,4 +518,13 @@ public class MappedBytesStore extends NativeBytesStore<Void> {
         if (syncMode == SyncMode.SYNC)
             synchronousSyncLength = positionFromStart;
     }
+
+    /**
+     * @return whether the requested position was reached, including a previous successful flush
+     */
+    public boolean trySyncUpTo(long position, SyncMode syncMode) {
+        syncUpTo(position, syncMode);
+        long completed = syncMode == SyncMode.SYNC ? synchronousSyncLength : syncLength;
+        return syncMode == SyncMode.NONE || Math.min(limit, position) - start <= completed;
+    }
 }

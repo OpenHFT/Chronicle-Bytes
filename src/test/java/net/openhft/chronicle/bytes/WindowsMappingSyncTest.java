@@ -63,16 +63,16 @@ public class WindowsMappingSyncTest {
             MappedBytesStore store = (MappedBytesStore) bytes.bytesStore();
             provider.fail = true;
             store.syncUpTo(8, SyncMode.SYNC);
-            store.syncUpTo(8, SyncMode.SYNC);
+            assertFalse(bytes.mappedFile().trySyncUpTo(8, SyncMode.SYNC));
             provider.fail = false;
             if (OS.isWindows()) {
                 provider.failForce = true;
-                store.syncUpTo(8, SyncMode.SYNC);
+                assertFalse(bytes.mappedFile().trySyncUpTo(8, SyncMode.SYNC));
                 provider.failForce = false;
             }
-            store.syncUpTo(8, SyncMode.SYNC);
+            assertTrue(bytes.mappedFile().trySyncUpTo(8, SyncMode.SYNC));
             assertEquals(OS.isWindows() ? 4 : 3, provider.calls);
-            store.syncUpTo(8, SyncMode.SYNC);
+            assertTrue(bytes.mappedFile().trySyncUpTo(8, SyncMode.SYNC));
             assertEquals(OS.isWindows() ? 4 : 3, provider.calls);
             assertEquals(1, diagnostics.entrySet().stream()
                     .filter(entry -> entry.getKey().message.contains("Mapped view flush failed"))

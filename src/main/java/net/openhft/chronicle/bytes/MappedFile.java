@@ -633,6 +633,16 @@ public abstract class MappedFile extends AbstractCloseableReferenceCounted {
      * owner and serialise sync calls; a failed flush must be retried.
      */
     public void syncUpTo(long position, SyncMode mode) throws IOException {
+        trySyncUpTo(position, mode);
+    }
+
+    /**
+     * Flushes the same mappings as {@link #syncUpTo(long, SyncMode)} and reports
+     * whether the caller can advance its own sync position.
+     *
+     * @return false if a view flush or retained handle force needs a retry
+     */
+    public boolean trySyncUpTo(long position, SyncMode mode) throws IOException {
         throw new UnsupportedOperationException("Mapping-owner sync is unavailable");
     }
 
