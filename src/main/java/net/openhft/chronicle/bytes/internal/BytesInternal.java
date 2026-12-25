@@ -89,7 +89,12 @@ enum BytesInternal {
     private static final long MAX_VALUE_DIVIDE_5 = Long.MAX_VALUE / 5;
     private static final long MAX_VALUE_DIVIDE_10 = Long.MAX_VALUE / 10;
     private static final ThreadLocal<DateCache> dateCacheTL = new ThreadLocal<>();
-    public static final boolean REJECT_OVERLONG_UTF8 = parseBooleanProperty("bytes.utf8.rejectOverlong", false);
+    // Early-access fix (CORE-113): enabled by -Dchronicle.ea=true unless -Dbytes.utf8.rejectOverlong=false.
+    public static final boolean REJECT_OVERLONG_UTF8 = defaultRejectOverlongUtf8();
+
+    static boolean defaultRejectOverlongUtf8() {
+        return parseBooleanProperty("bytes.utf8.rejectOverlong", Jvm.getBoolean("chronicle.ea"));
+    }
     private static final int MAX_STRING_LEN = Jvm.getInteger("bytes.max-string-len", 128 * 1024);
     private static final int NEG_ONE = ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN ? 0x80 : 0x8000;
 
