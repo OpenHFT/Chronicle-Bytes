@@ -2032,7 +2032,7 @@ enum BytesInternal {
             append(out, offset, num, width);
             return;
         }
-        if ((long) decimalPlaces + 2L > width)
+        if (decimalPlaces + 2L > width)
             throw new IllegalArgumentException("Value do not fit in " + width + " digits");
 
         byte[] numberBuffer = BYTE_ARRAY_TL.get();
