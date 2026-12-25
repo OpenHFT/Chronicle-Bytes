@@ -224,6 +224,9 @@ public interface ByteStringParser<B extends ByteStringParser<B>> extends Streami
      * Parses a long integer from the byte string in either standard or scientific notation. If the parsed value
      * corresponds to a valid long, it returns the value without any precision errors (unlike casting the result
      * of {@link #parseDouble()} to long).
+     * Scientific-notation exponent accumulation saturates at {@code long} magnitude without wrapping and scale
+     * arithmetic is checked, so an out-of-range exponent throws {@link IORuntimeException} for a non-zero mantissa
+     * while a zero mantissa returns {@code 0}.
      *
      * @return the parsed long.
      * @throws IORuntimeException             If the parsed value corresponds to a fractional number or to a number outside the long's range.

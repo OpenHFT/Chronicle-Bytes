@@ -184,24 +184,19 @@ enum BytesInternal {
     }
 
     private static boolean contentEqualBytes(BytesStore<?, ?> a, BytesStore<?, ?> b, long aLength, long bLength) {
-        return aLength < bLength
-                ? contentEqualOrderedBytes(b, a, bLength, aLength)
-                : contentEqualOrderedBytes(a, b, aLength, bLength);
-    }
-
-    private static boolean contentEqualOrderedBytes(BytesStore<?, ?> longer, BytesStore<?, ?> shorter,
-                                                    long longerLength, long shorterLength) {
-        final long aPos = longer.readPosition();
-        final long bPos = shorter.readPosition();
+        if (aLength < bLength)
+            return contentEqualBytes(b, a, bLength, aLength);
+        final long aPos = a.readPosition();
+        final long bPos = b.readPosition();
         long i = 0;
         // Checked byte reads acquire successive chunks, including where a word would straddle a zero-overlap boundary.
-        for (; i < shorterLength; i++) {
-            if (longer.readByte(aPos + i) != shorter.readByte(bPos + i))
+        for (; i < bLength; i++) {
+            if (a.readByte(aPos + i) != b.readByte(bPos + i))
                 return false;
         }
         // Equality treats the unallocated tail of an elastic store as zeros.
-        for (; i < longerLength; i++) {
-            if (longer.readByte(aPos + i) != 0)
+        for (; i < aLength; i++) {
+            if (a.readByte(aPos + i) != 0)
                 return false;
         }
         return true;
@@ -2032,8 +2027,6 @@ enum BytesInternal {
             append(out, offset, num, width);
             return;
         }
-        if (decimalPlaces + 2L > width)
-            throw new IllegalArgumentException("Value do not fit in " + width + " digits");
 
         byte[] numberBuffer = BYTE_ARRAY_TL.get();
         int endIndex;
@@ -2052,6 +2045,9 @@ enum BytesInternal {
         int digits = numberBuffer.length - endIndex;
 
         if (decimalPlaces >= digits) {
+            int numDigitsRequired = 2 + decimalPlaces;
+            if (numDigitsRequired > width)
+                throw new IllegalArgumentException("Value do not fit in " + width + " digits");
             out.writeUnsignedByte(offset++, '0');
             out.writeUnsignedByte(offset++, '.');
             while (decimalPlaces-- > digits)
