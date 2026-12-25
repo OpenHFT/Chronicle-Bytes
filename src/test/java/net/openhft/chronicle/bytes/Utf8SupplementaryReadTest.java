@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-public class Utf8SupplementaryReadTest {
+class Utf8SupplementaryReadTest {
     @Test
     void mixedLengthPrefixedTextKeepsTheFollowingByte() {
         String text = "caf\u00e9 " + new String(Character.toChars(0x10000)) + new String(Character.toChars(0x10ffff));
@@ -81,7 +81,8 @@ public class Utf8SupplementaryReadTest {
                 for (int b : sequence)
                     bytes.writeUnsignedByte(b);
                 bytes.writeByte((byte) 'z');
-                assertThrows(UTFDataFormatRuntimeException.class, () -> bytes.readUtf8(0, new StringBuilder()));
+                StringBuilder out = new StringBuilder();
+                assertThrows(UTFDataFormatRuntimeException.class, () -> bytes.readUtf8(0, out));
                 assertEquals(0, bytes.readPosition());
                 assertThrows(UTFDataFormatRuntimeException.class, bytes::readUtf8);
                 assertEquals('z', bytes.readUnsignedByte(1 + sequence.length));
@@ -104,7 +105,8 @@ public class Utf8SupplementaryReadTest {
         }
     }
 
-    @Test public void readsAnEscapedSupplementaryCharacterBeforeADelimiter() {
+    @Test
+    void readsAnEscapedSupplementaryCharacterBeforeADelimiter() {
         for (boolean direct : new boolean[] {false, true}) {
             Bytes<?> bytes = direct ? Bytes.allocateElasticDirect() : Bytes.allocateElasticOnHeap();
             try {
@@ -123,7 +125,8 @@ public class Utf8SupplementaryReadTest {
         }
     }
 
-    @Test public void comparesLengthPrefixedTextWithoutReadingTheNextField() {
+    @Test
+    void comparesLengthPrefixedTextWithoutReadingTheNextField() {
         Bytes<?> bytes = Bytes.allocateElasticOnHeap();
         try {
             String value = "x\u00e9\uD83D\uDE00";
