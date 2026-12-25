@@ -7,6 +7,7 @@ import net.openhft.chronicle.bytes.internal.NativeBytesStore;
 import net.openhft.chronicle.bytes.internal.ReferenceCountedUtil;
 import net.openhft.chronicle.bytes.render.DecimalAppender;
 import net.openhft.chronicle.bytes.render.Decimaliser;
+import net.openhft.chronicle.bytes.util.DecoratedBufferUnderflowException;
 import net.openhft.chronicle.core.annotation.NonNegative;
 import net.openhft.chronicle.core.io.*;
 import net.openhft.chronicle.core.util.Histogram;
@@ -565,7 +566,8 @@ public class HexDumpBytes
     @Override
     @NotNull
     public Bytes<Void> readPosition(@NonNegative long position) throws BufferUnderflowException, IllegalStateException {
-        requireNonNegative(position);
+        if (position < 0)
+            throw new DecoratedBufferUnderflowException("Negative read position: " + position);
         base.readPosition(position & MASK);
         text.readPosition(position >>> 32);
         return this;
@@ -574,7 +576,8 @@ public class HexDumpBytes
     @Override
     @NotNull
     public Bytes<Void> readLimit(@NonNegative long limit) throws BufferUnderflowException {
-        requireNonNegative(limit);
+        if (limit < 0)
+            throw new DecoratedBufferUnderflowException("Negative read limit: " + limit);
         base.readLimit(limit & MASK);
         text.readPosition(limit >>> 32);
         return this;

@@ -9,6 +9,7 @@ import org.junit.Test;
 
 import java.io.File;
 import java.io.FileNotFoundException;
+import java.nio.BufferUnderflowException;
 import java.util.Arrays;
 import java.util.function.Consumer;
 
@@ -129,8 +130,8 @@ public class HexDumpBytesTest extends BytesTestCommon {
             expectIae(() -> hex.compareAndSwapLong(-1L, 0L, 1L));
             expectIae(() -> hex.zeroOut(-1L, 4L));
             expectIae(() -> hex.zeroOut(0L, -1L));
-            expectIae(() -> hex.readPosition(-1L));
-            expectIae(() -> hex.readLimit(-1L));
+            assertThrows(BufferUnderflowException.class, () -> hex.readPosition(-1L));
+            assertThrows(BufferUnderflowException.class, () -> hex.readLimit(-1L));
             expectIae(() -> hex.lengthWritten(-1L));
         } finally {
             hex.releaseLast();
