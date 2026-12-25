@@ -48,12 +48,14 @@ class OverlongUtf8OptInTest {
     };
 
     @Test
-    void defaultModeRemainsPermissiveForOverlongTwoAndThreeByteReads() throws IOException {
-        assertFalse(Boolean.getBoolean(PROPERTY));
-        for (int i = 0; i < OVERLONG_TWO_BYTE.length; i++)
-            assertAcceptedAllReaders(OVERLONG_TWO_BYTE[i], OVERLONG_TWO_BYTE_DECODED[i]);
-        for (int i = 0; i < OVERLONG_THREE_BYTE.length; i++)
-            assertAcceptedAllReaders(OVERLONG_THREE_BYTE[i], OVERLONG_THREE_BYTE_DECODED[i]);
+    void defaultModeRemainsPermissiveForOverlongTwoAndThreeByteReads() throws Exception {
+        runChild(null, null, "permissive-no-warn");
+    }
+
+    @Test
+    void earlyAccessEnablesRejectionAndExplicitOffOverrides() throws Exception {
+        runChild(null, "true", "strict-no-warn");
+        runChild("false", "true", "permissive-no-warn");
     }
 
     @Test
@@ -159,6 +161,10 @@ class OverlongUtf8OptInTest {
     }
 
     private static void runChild(String propertyValue, String mode) throws Exception {
+        runChild(propertyValue, null, mode);
+    }
+
+    private static void runChild(String propertyValue, String eaValue, String mode) throws Exception {
         String javaBin = new File(new File(System.getProperty("java.home"), "bin"), "java").getAbsolutePath();
         List<String> cmd = new ArrayList<>();
         cmd.add(javaBin);
@@ -167,7 +173,10 @@ class OverlongUtf8OptInTest {
                 cmd.add(arg);
         }
         cmd.add("-Dchronicle.analytics.disable=true");
-        cmd.add("-D" + PROPERTY + "=" + propertyValue);
+        if (eaValue != null)
+            cmd.add("-Dchronicle.ea=" + eaValue);
+        if (propertyValue != null)
+            cmd.add("-D" + PROPERTY + "=" + propertyValue);
         cmd.add("-cp");
         cmd.add(System.getProperty("java.class.path"));
         cmd.add(OverlongUtf8OptInTest.class.getName());
