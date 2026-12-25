@@ -371,9 +371,8 @@
                     <name>!chronicle.pr.dependencies</name>
                 </property>
             </activation>
-            <!-- //! Preserve the prerequisite pins for ordinary builds. An isolated BOM must choose each
-                 producer independently: its version need not exist as a Posix, Threads or Enterprise version.
-                 Default/selected effective-model and fresh-resolution controls qualify both paths. -->
+            <!-- Preserve the prerequisite pins for ordinary builds. When using an isolated BOM,
+                 each producer version is chosen independently and need not match Posix, Threads, or Enterprise. -->
             <dependencies>
                 <dependency>
                     <groupId>net.openhft</groupId>
@@ -582,9 +581,8 @@
                     <name>chronicle.pr.compatibility</name>
                 </property>
             </activation>
-            <!-- //! Plugin 1.0.13 can lose javap to SIGPIPE when inherited JVM options print a startup banner.
-                 Opt in to the qualified checker repair for this invocation; retain the existing execution and thresholds.
-                 Effective-POM controls check default and selected versions; real-checker controls retain rejection of incompatibility. -->
+            <!-- Plugin 1.0.13 can lose javap to SIGPIPE when inherited JVM options print a startup banner.
+            Allow opting into the patched checker version while keeping existing executions and thresholds. -->
             <build>
                 <plugins>
                     <plugin>
