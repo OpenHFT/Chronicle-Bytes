@@ -7,6 +7,7 @@ import net.openhft.chronicle.bytes.internal.NativeBytesStore;
 import net.openhft.chronicle.bytes.internal.ReferenceCountedUtil;
 import net.openhft.chronicle.bytes.render.DecimalAppender;
 import net.openhft.chronicle.bytes.render.Decimaliser;
+import net.openhft.chronicle.bytes.util.DecoratedBufferUnderflowException;
 import net.openhft.chronicle.core.annotation.NonNegative;
 import net.openhft.chronicle.core.io.*;
 import net.openhft.chronicle.core.util.Histogram;
@@ -311,6 +312,7 @@ public class HexDumpBytes
 
     @Override
     public boolean compareAndSwapInt(@NonNegative long offset, int expected, int value) throws BufferOverflowException, IllegalStateException {
+        requireNonNegative(offset);
         if (base.compareAndSwapInt(offset & MASK, expected, value)) {
             copyToText(offset & MASK, offset >>> 32, 4);
             return true;
@@ -320,6 +322,7 @@ public class HexDumpBytes
 
     @Override
     public void testAndSetInt(@NonNegative long offset, int expected, int value) throws IllegalStateException, BufferOverflowException {
+        requireNonNegative(offset);
         long off = offset & MASK;
         base.testAndSetInt(off, expected, value);
         copyToText(off, offset >>> 32, 4);
@@ -327,6 +330,7 @@ public class HexDumpBytes
 
     @Override
     public boolean compareAndSwapLong(@NonNegative long offset, long expected, long value) throws BufferOverflowException, IllegalStateException {
+        requireNonNegative(offset);
         if (base.compareAndSwapLong(offset & MASK, expected, value)) {
             copyToText(offset & MASK, offset >>> 32, 8);
             return true;
@@ -391,6 +395,7 @@ public class HexDumpBytes
     @Override
     @NotNull
     public Bytes<Void> writeByte(@NonNegative long offset, byte i8) throws BufferOverflowException, IllegalStateException {
+        requireNonNegative(offset);
         if (offset == base.writePosition())
             return writeByte(i8);
         base.writeByte(offset & MASK, i8);
@@ -401,6 +406,7 @@ public class HexDumpBytes
     @Override
     @NotNull
     public Bytes<Void> writeShort(@NonNegative long offset, short i) throws BufferOverflowException, IllegalStateException {
+        requireNonNegative(offset);
         if (offset == base.writePosition())
             return writeShort(i);
         base.writeShort(offset & MASK, i);
@@ -411,6 +417,7 @@ public class HexDumpBytes
     @Override
     @NotNull
     public Bytes<Void> writeInt24(@NonNegative long offset, int i) throws BufferOverflowException, IllegalStateException {
+        requireNonNegative(offset);
         if (offset == base.writePosition())
             return writeInt24(i);
         base.writeInt24(offset & MASK, i);
@@ -427,6 +434,7 @@ public class HexDumpBytes
     @Override
     @NotNull
     public Bytes<Void> writeOrderedInt(@NonNegative long offset, int i) throws BufferOverflowException, IllegalStateException {
+        requireNonNegative(offset);
         if (offset == base.writePosition())
             return writeOrderedInt(i);
         base.writeOrderedInt(offset & MASK, i);
@@ -443,6 +451,7 @@ public class HexDumpBytes
     @Override
     @NotNull
     public Bytes<Void> writeOrderedLong(@NonNegative long offset, long i) throws BufferOverflowException, IllegalStateException {
+        requireNonNegative(offset);
         if (offset == base.writePosition())
             return writeOrderedLong(i);
         base.writeOrderedLong(offset & MASK, i);
@@ -453,6 +462,7 @@ public class HexDumpBytes
     @Override
     @NotNull
     public Bytes<Void> writeFloat(@NonNegative long offset, float d) throws BufferOverflowException, IllegalStateException {
+        requireNonNegative(offset);
         if (offset == base.writePosition())
             return writeFloat(d);
         base.writeFloat(offset & MASK, d);
@@ -463,6 +473,7 @@ public class HexDumpBytes
     @Override
     @NotNull
     public Bytes<Void> writeDouble(@NonNegative long offset, double d) throws BufferOverflowException, IllegalStateException {
+        requireNonNegative(offset);
         if (offset == base.writePosition())
             return writeDouble(d);
         base.writeDouble(offset & MASK, d);
@@ -547,12 +558,16 @@ public class HexDumpBytes
 
     @Override
     public @NotNull Bytes<Void> zeroOut(@NonNegative long start, @NonNegative long end) throws IllegalStateException {
+        requireNonNegative(start);
+        requireNonNegative(end);
         return base.zeroOut(start & MASK, end & MASK);
     }
 
     @Override
     @NotNull
     public Bytes<Void> readPosition(@NonNegative long position) throws BufferUnderflowException, IllegalStateException {
+        if (position < 0)
+            throw new DecoratedBufferUnderflowException("Negative read position: " + position);
         base.readPosition(position & MASK);
         text.readPosition(position >>> 32);
         return this;
@@ -561,6 +576,8 @@ public class HexDumpBytes
     @Override
     @NotNull
     public Bytes<Void> readLimit(@NonNegative long limit) throws BufferUnderflowException {
+        if (limit < 0)
+            throw new DecoratedBufferUnderflowException("Negative read limit: " + limit);
         base.readLimit(limit & MASK);
         text.readPosition(limit >>> 32);
         return this;
@@ -895,6 +912,7 @@ public class HexDumpBytes
 
     @Override
     public long lengthWritten(long startPosition) {
+        requireNonNegative(startPosition);
         return base.writePosition() - (startPosition & MASK);
     }
 
