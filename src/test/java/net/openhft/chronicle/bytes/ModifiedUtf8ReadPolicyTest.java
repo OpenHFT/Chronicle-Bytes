@@ -3,6 +3,8 @@
  */
 package net.openhft.chronicle.bytes;
 
+import net.openhft.chronicle.bytes.internal.BytesInternal;
+import net.openhft.chronicle.core.Jvm;
 import net.openhft.chronicle.core.io.IORuntimeException;
 import org.junit.jupiter.api.Test;
 
@@ -31,7 +33,7 @@ class ModifiedUtf8ReadPolicyTest {
         try {
             String text = "A\0Z";
             writeFrame(bytes, modifiedUtf8(text));
-            if (Boolean.getBoolean("bytes.utf8.rejectOverlong")) {
+            if (BytesInternal.REJECT_OVERLONG_UTF8) {
                 assertThrows(IORuntimeException.class, () -> bytes.readUtf8(0, new StringBuilder()));
                 assertThrows(IORuntimeException.class, () -> bytes.compareUtf8(0, text));
                 assertEquals(0L, bytes.readPosition());
@@ -67,7 +69,7 @@ class ModifiedUtf8ReadPolicyTest {
                 bytes.readPosition(0);
                 StringBuilder out = new StringBuilder();
                 StopCharsTester comma = (current, next) -> current == ',';
-                if (Boolean.getBoolean("bytes.utf8.rejectOverlong")) {
+                if (BytesInternal.REJECT_OVERLONG_UTF8) {
                     assertThrows(UTFDataFormatException.class, () -> bytes.parseUtf8(out, comma));
                 } else {
                     bytes.parseUtf8(out, comma);
@@ -77,6 +79,23 @@ class ModifiedUtf8ReadPolicyTest {
             } finally {
                 bytes.releaseLast();
             }
+        }
+    }
+
+    @Test
+    void rejectOverlongPropertyFallsBackToChronicleEa() {
+        String key = "bytes.utf8.rejectOverlong";
+        String prevKey = System.clearProperty(key);
+        String prevEa = System.clearProperty("chronicle.ea");
+        try {
+            assertFalse(Jvm.getBoolean(key, Jvm.getBoolean("chronicle.ea")));
+            System.setProperty("chronicle.ea", "true");
+            assertTrue(Jvm.getBoolean(key, Jvm.getBoolean("chronicle.ea")));
+            System.setProperty(key, "false");
+            assertFalse(Jvm.getBoolean(key, Jvm.getBoolean("chronicle.ea")));
+        } finally {
+            if (prevKey == null) System.clearProperty(key); else System.setProperty(key, prevKey);
+            if (prevEa == null) System.clearProperty("chronicle.ea"); else System.setProperty("chronicle.ea", prevEa);
         }
     }
 
