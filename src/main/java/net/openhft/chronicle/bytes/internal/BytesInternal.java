@@ -999,7 +999,9 @@ enum BytesInternal {
         }
     }
 
-    private static int calculateCount(@NotNull Bytes<?> bytes, @NotNull StringBuilder sb, @NonNegative int start, @NonNegative int utflen, @NonNegative long readPosition) throws ClosedIllegalStateException {
+    private static int calculateCount(@NotNull Bytes<?> bytes, @NotNull StringBuilder sb,
+                                      @NonNegative int start, @NonNegative int utflen, @NonNegative long readPosition)
+            throws ClosedIllegalStateException {
         int count = 0;
         if (Jvm.isJava9Plus()) {
             sb.setLength(start + utflen);
