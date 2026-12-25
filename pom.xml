@@ -22,7 +22,7 @@
 
     <properties>
         <zero.cost.assertions>disabled</zero.cost.assertions>
-        <posix.version>2026.3-SNAPSHOT</posix.version>
+        <posix.version>2026.4-peter-lawrey-pr99-138eb4a09-251226-SNAPSHOT</posix.version>
         <!-- Define the target coverage thresholds as properties -->
         <jacoco.line.coverage>0.710</jacoco.line.coverage>
         <jacoco.branch.coverage>0.623</jacoco.branch.coverage>
@@ -361,7 +361,7 @@
             <properties>
                 <!-- Build All installs Posix #99 on develop's version. The older published
                      snapshot lacks FileSync and failed Bytes Javadoc in build 1440832. -->
-                <posix.version>2026.4-SNAPSHOT</posix.version>
+                <posix.version>2026.4-peter-lawrey-pr99-138eb4a09-251226-SNAPSHOT</posix.version>
             </properties>
         </profile>
         <profile>
