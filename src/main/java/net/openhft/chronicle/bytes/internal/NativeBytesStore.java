@@ -348,23 +348,23 @@ public class NativeBytesStore<U>
         if (end > capacity())
             end = capacity();
 
-        final Memory memory = memoryOrThrow();
+        final Memory mem = memoryOrThrow();
         // don't dirty cache lines unnecessarily
         long addr = this.address + translate(start);
         long size = end - start;
         // align the start
         while ((addr & 0x7) != 0 && size > 0) {
-            memory.writeByte(addr, (byte) 0);
+            mem.writeByte(addr, (byte) 0);
             addr++;
             size--;
         }
         long i = 0;
         for (; i < size - 7; i += 8)
-            if (memory.readLong(addr + i) != 0)
-                memory.writeLong(addr + i, 0);
+            if (mem.readLong(addr + i) != 0)
+                mem.writeLong(addr + i, 0);
 
         for (; i < size; i++)
-            memory.writeByte(addr + i, (byte) 0);
+            mem.writeByte(addr + i, (byte) 0);
         return this;
     }
 
@@ -845,10 +845,10 @@ public class NativeBytesStore<U>
     @Override
     public long readIncompleteLong(@NonNegative long offset) {
         int remaining = (int) Math.min(8, readRemaining() - offset);
-        final Memory memory = memoryOrThrow();
+        final Memory mem = memoryOrThrow();
         long l = 0;
         for (int i = 0; i < remaining; i++) {
-            byte b = memory.readByte(address + offset + i);
+            byte b = mem.readByte(address + offset + i);
             l |= (long) (b & 0xFF) << (i * 8);
         }
         return l;
