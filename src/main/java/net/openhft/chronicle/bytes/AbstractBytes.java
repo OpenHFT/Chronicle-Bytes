@@ -149,8 +149,10 @@ public abstract class AbstractBytes<U>
         long fromRel = from - start;
         long toRel = to - start;
         long storeCap = bytesStore.realCapacity();
-        if (fromRel < 0 || fromRel > storeCap || length > storeCap - fromRel || toRel < 0)
-            throw new IllegalArgumentException("move range exceeds store capacity " + storeCap);
+        if (fromRel < 0 || fromRel > storeCap || length > storeCap - fromRel)
+            throw new BufferUnderflowException();
+        if (toRel < 0)
+            throw new IllegalArgumentException("move destination precedes store start");
         if ((!isElastic() || bytesStore instanceof MappedBytesStore)
                 && (toRel > storeCap || length > storeCap - toRel))
             throw new IllegalArgumentException("move range exceeds store capacity " + storeCap);
