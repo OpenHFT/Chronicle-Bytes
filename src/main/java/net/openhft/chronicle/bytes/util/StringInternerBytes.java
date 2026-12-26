@@ -15,8 +15,6 @@ import org.jetbrains.annotations.NotNull;
 
 import java.nio.BufferUnderflowException;
 
-import static net.openhft.chronicle.bytes.BytesUtil.toCharArray;
-
 /**
  * {@link net.openhft.chronicle.core.pool.StringInterner} specialised for
  * {@link Bytes} instances. Byte sequences are interpreted as 8-bit characters
@@ -97,14 +95,13 @@ public class StringInternerBytes extends StringInterner {
                 return s2;
             }
 
-            // Convert bytes to characters
-            char[] chars = toCharArray(bytes, position, length);
+            // Create the new string before choosing a slot, so a failed read leaves the pool unchanged
+            String result = newString(bytes, position, length);
 
             // Determine where to place the new string in the interner array
             final int toPlace = s == null || (s2 != null && toggle()) ? h : h2;
 
-            // Create a new string and add to the pool
-            String result = StringUtils.newString(chars);
+            // Add to the pool
             interner[toPlace] = result;
             return result;
 
@@ -112,5 +109,20 @@ public class StringInternerBytes extends StringInterner {
             // Skip read position by length
             bytes.readSkip(length);
         }
+    }
+
+    /**
+     * Creates the String for a miss, mapping each byte to the char with the same unsigned value.
+     * <p>
+     * {@link StringUtils#newStringFromBytes(byte[])} adopts the array directly when compact strings
+     * are enabled and otherwise falls back to {@code new String(bytes, ISO_8859_1)}.
+     */
+    private static String newString(@NotNull final Bytes<?> bytes, @NonNegative final long position, @NonNegative final int length) {
+        if (length == 0)
+            return "";
+        final byte[] latin1 = new byte[length];
+        for (int i = 0; i < length; i++)
+            latin1[i] = bytes.readByte(position + i);
+        return StringUtils.newStringFromBytes(latin1);
     }
 }
