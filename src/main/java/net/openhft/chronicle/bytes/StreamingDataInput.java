@@ -4,6 +4,7 @@
 package net.openhft.chronicle.bytes;
 
 import net.openhft.chronicle.bytes.internal.BytesInternal;
+import net.openhft.chronicle.bytes.util.DecoratedBufferUnderflowException;
 import net.openhft.chronicle.core.Maths;
 import net.openhft.chronicle.core.UnsafeMemory;
 import net.openhft.chronicle.core.annotation.NonNegative;
@@ -244,10 +245,10 @@ public interface StreamingDataInput<S extends StreamingDataInput<S>> extends Str
 
     /**
      * Reads a variable-length character encoded using the stop-bit encoding.
-     * This method is equivalent to calling {@code BytesInternal.readStopBitChar(this)}.
+     * Accepts unsigned values through 65535 and signed 16-bit values written as two's complement.
      *
      * @return the decoded character
-     * @throws IORuntimeException             If an I/O error occurs
+     * @throws IORuntimeException             If an I/O error occurs, or the decoded value does not fit in a char
      * @throws BufferUnderflowException       If there's not enough data to read
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way
@@ -259,14 +260,15 @@ public interface StreamingDataInput<S extends StreamingDataInput<S>> extends Str
 
     /**
      * Reads a variable-length double encoded using the stop-bit encoding.
-     * This method is equivalent to calling {@code BytesInternal.readStopBitDouble(this)}.
+     * A continuation on the tenth byte raises an exception before the next byte is read.
      *
      * @return the decoded double
+     * @throws IORuntimeException             If the encoding is longer than the 10 bytes a double can need
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way
      */
     default double readStopBitDouble()
-            throws ClosedIllegalStateException {
+            throws IORuntimeException, ClosedIllegalStateException {
         return BytesInternal.readStopBitDouble(this);
     }
 
@@ -628,7 +630,8 @@ public interface StreamingDataInput<S extends StreamingDataInput<S>> extends Str
     }
 
     /**
-     * Reads an 8-bit encoded string from the input stream and appends it to the provided Bytes.
+     * Reads an 8-bit encoded string into the cleared destination. If the payload is incomplete,
+     * the destination is empty and the input is positioned after the length prefix.
      *
      * @param b the Bytes instance to which the read string will be appended
      * @return {@code true} if there was a String, or {@code false} if it was {@code null}
@@ -655,6 +658,8 @@ public interface StreamingDataInput<S extends StreamingDataInput<S>> extends Str
         }
 
         int len = Maths.toUInt31(len0);
+        if (len > readRemaining())
+            throw new DecoratedBufferUnderflowException("Payload length " + len + " exceeds remaining bytes " + readRemaining());
         b.write((BytesStore) this, readPosition(), len);
         readSkip(len);
         return true;
@@ -1078,6 +1083,8 @@ public interface StreamingDataInput<S extends StreamingDataInput<S>> extends Str
                 throw new BufferUnderflowException();
             }
         }
+        if (length > readRemaining())
+            throw new DecoratedBufferUnderflowException("Payload length " + length + " exceeds remaining bytes " + readRemaining());
         byte[] bytes = new byte[length];
         read(bytes);
         return new BigInteger(bytes);
