@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Assertions;
 
 import java.nio.BufferOverflowException;
 import java.nio.BufferUnderflowException;
+import java.nio.charset.StandardCharsets;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
@@ -171,9 +172,36 @@ public class AppendableUtilTest extends BytesTestCommon {
 
     @Test
     public void testFindUtf8LengthByteArray() {
-        byte[] bytes = "Hello World".getBytes();
+        byte[] bytes = "Hello World".getBytes(StandardCharsets.US_ASCII);
         long length = AppendableUtil.findUtf8Length(bytes);
-        Assertions.assertEquals(22, length);
+        Assertions.assertEquals(11, length);
+    }
+
+    @Test
+    public void findUtf8LengthByteArrayCountsEncodedBytesOnce() {
+        Assertions.assertEquals(0, AppendableUtil.findUtf8Length(new byte[0]));
+        Assertions.assertEquals(3, AppendableUtil.findUtf8Length("abc".getBytes(StandardCharsets.UTF_8)));
+        // U+00E9, two-byte sequence
+        Assertions.assertEquals(2, AppendableUtil.findUtf8Length("\u00e9".getBytes(StandardCharsets.UTF_8)));
+        // U+20AC, three-byte sequence
+        Assertions.assertEquals(3, AppendableUtil.findUtf8Length("\u20ac".getBytes(StandardCharsets.UTF_8)));
+        // U+1F600, four-byte sequence
+        Assertions.assertEquals(4, AppendableUtil.findUtf8Length("\ud83d\ude00".getBytes(StandardCharsets.UTF_8)));
+        Assertions.assertEquals(7, AppendableUtil.findUtf8Length("a\u00e9\u20ac!".getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    public void findUtf8LengthByteArrayStopsAtNul() {
+        Assertions.assertEquals(0, AppendableUtil.findUtf8Length(new byte[]{0, 'x'}));
+        Assertions.assertEquals(2, AppendableUtil.findUtf8Length(new byte[]{'a', 'b', 0, 'c', 'd'}));
+        Assertions.assertEquals(1, AppendableUtil.findUtf8Length(new byte[]{(byte) 0xE2, 0, (byte) 0x82}));
+    }
+
+    @Test
+    public void findUtf8LengthByteArrayNeverExceedsArrayLength() {
+        // a truncated four-byte lead must not count bytes beyond the array
+        Assertions.assertEquals(1, AppendableUtil.findUtf8Length(new byte[]{(byte) 0xF0}));
+        Assertions.assertEquals(3, AppendableUtil.findUtf8Length(new byte[]{'a', (byte) 0xE2, (byte) 0x82}));
     }
 
     @Test

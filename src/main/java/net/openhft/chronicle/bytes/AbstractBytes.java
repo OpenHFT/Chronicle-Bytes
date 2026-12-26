@@ -993,9 +993,12 @@ public abstract class AbstractBytes<U>
                 throw new IllegalArgumentException();
             throw new BufferUnderflowException();
         }
-        if (position + length > writeLimit)
+        requireNonNegative(length);
+        long size = (long) BytesUtil.stopBitLength(length) + length;
+        if (position > writeLimit - size)
             throw new BufferOverflowException();
-        ensureCapacity(position + length);
+        ensureCapacity(position + size);
+        writeCheckOffset(position, size);
         return bytesStore.write8bit(position, s, start, length);
     }
 

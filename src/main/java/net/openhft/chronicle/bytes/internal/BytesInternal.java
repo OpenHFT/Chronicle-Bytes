@@ -94,7 +94,7 @@ enum BytesInternal {
     public static final boolean REJECT_OVERLONG_UTF8 = defaultRejectOverlongUtf8();
 
     static boolean defaultRejectOverlongUtf8() {
-        return Jvm.getBoolean("bytes.utf8.rejectOverlong", Jvm.getBoolean("chronicle.ea"));
+        return parseBooleanProperty("bytes.utf8.rejectOverlong", Jvm.getBoolean("chronicle.ea"));
     }
     private static final int MAX_STRING_LEN = Jvm.getInteger("bytes.max-string-len", 128 * 1024);
     private static final int NEG_ONE = ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN ? 0x80 : 0x8000;
@@ -135,6 +135,31 @@ enum BytesInternal {
         } finally {
             VECTORIZED_MISMATCH_METHOD_HANDLE = vectorizedMismatchMethodHandle;
         }
+    }
+
+    private static boolean parseBooleanProperty(final String key, final boolean defaultValue) {
+        final String value = Jvm.getProperty(key);
+        if (value == null)
+            return defaultValue;
+        final String trim = value.trim();
+        if (trim.isEmpty()
+                || "true".equalsIgnoreCase(trim)
+                || "yes".equalsIgnoreCase(trim)
+                || "t".equalsIgnoreCase(trim)
+                || "y".equalsIgnoreCase(trim)
+                || "on".equalsIgnoreCase(trim)
+                || "1".equals(trim))
+            return true;
+        if ("false".equalsIgnoreCase(trim)
+                || "no".equalsIgnoreCase(trim)
+                || "f".equalsIgnoreCase(trim)
+                || "n".equalsIgnoreCase(trim)
+                || "off".equalsIgnoreCase(trim)
+                || "0".equals(trim))
+            return false;
+        Jvm.warn().on(BytesInternal.class,
+                "Unable to parse the property " + key + "=" + value + " as a boolean, using " + defaultValue);
+        return defaultValue;
     }
 
     /**
@@ -588,7 +613,8 @@ enum BytesInternal {
      * @param input      the source of bytes
      * @param offset     position within the input to start reading
      * @param appendable destination for the characters
-     * @param utf        length represents a UTF-8 byte count
+     * @param utf        must be {@code true}: only UTF-8 is supported. {@code false} fails an assertion when
+     *                   assertions are enabled and is otherwise ignored; there is no ISO-8859-1 mode
      * @param length     number of UTF-8 bytes to parse
      * @throws UTFDataFormatRuntimeException if invalid UTF-8 is found
      * @throws BufferUnderflowException      if the length exceeds the readable bytes
@@ -870,9 +896,14 @@ enum BytesInternal {
         if (Jvm.maxDirectMemory() <= 0) {
             noReflectionParse8bit(bytes, sb, utflen);
         } else {
+            // Older Core versions set the count directly. Grow before writing the backing array.
+            sb.ensureCapacity(utflen);
             StringUtils.setLength(sb, utflen);
             if (Jvm.isJava9Plus()) {
-                java9Parse8bit(bytes, sb, utflen);
+                if (getStringCoder(sb) == JAVA9_STRING_CODER_LATIN)
+                    java9Parse8bit(bytes, sb, utflen);
+                else
+                    noReflectionParse8bit(bytes, sb, utflen);
             } else {
                 java8Parse8bit(bytes, sb, utflen);
             }
@@ -946,12 +977,14 @@ enum BytesInternal {
                 throw bue;
             }
             long readPosition = bytes.readPosition();
-            sb.ensureCapacity(utflen);
+            // append to what sb already holds, as parseUtf81 does on the heap path
+            final int start = sb.length();
+            sb.ensureCapacity(start + utflen);
 
-            int count = calculateCount(bytes, sb, utflen, readPosition);
+            int count = calculateCount(bytes, sb, start, utflen, readPosition);
 
             bytes.readSkip(count);
-            setCount(sb, count);
+            setCount(sb, start + count);
             if (count < utflen) {
                 final long rp0 = bytes.readPosition();
                 parseUtf82Guarded(bytes, sb, utf, utflen, count, rp0);
@@ -970,15 +1003,17 @@ enum BytesInternal {
         }
     }
 
-    private static int calculateCount(@NotNull Bytes<?> bytes, @NotNull StringBuilder sb, @NonNegative int utflen, @NonNegative long readPosition) throws ClosedIllegalStateException {
+    private static int calculateCount(@NotNull Bytes<?> bytes, @NotNull StringBuilder sb,
+                                      @NonNegative int start, @NonNegative int utflen, @NonNegative long readPosition)
+            throws ClosedIllegalStateException {
         int count = 0;
         if (Jvm.isJava9Plus()) {
-            sb.setLength(utflen);
+            sb.setLength(start + utflen);
             while (count < utflen) {
                 byte c = bytes.readByte(readPosition + count);
                 if (c < 0)
                     break;
-                sb.setCharAt(count++, (char) c); // This is not as fast as it could be.
+                sb.setCharAt(start + count++, (char) c); // This is not as fast as it could be.
             }
         } else {
             final char[] chars = extractChars(sb);
@@ -986,7 +1021,7 @@ enum BytesInternal {
                 int c = bytes.readByte(readPosition + count);
                 if (c < 0)
                     break;
-                chars[count++] = (char) c;
+                chars[start + count++] = (char) c;
             }
         }
         return count;
@@ -1001,16 +1036,18 @@ enum BytesInternal {
             checkAbsoluteTextRange(bytes, offset, utflen);
             long address = bytes.address + bytes.translate(offset);
             Memory memory = bytes.memory;
-            sb.ensureCapacity(utflen);
+            // append to what sb already holds, as parseUtf81 does on the heap path
+            final int start = sb.length();
+            sb.ensureCapacity(start + utflen);
             int count = 0;
 
             if (Jvm.isJava9Plus()) {
-                sb.setLength(utflen);
+                sb.setLength(start + utflen);
                 while (count < utflen) {
                     byte c = memory.readByte(address + count);
                     if (c < 0)
                         break;
-                    sb.setCharAt(count++, (char) c);
+                    sb.setCharAt(start + count++, (char) c);
                 }
             } else {
                 char[] chars = extractChars(sb);
@@ -1018,10 +1055,10 @@ enum BytesInternal {
                     int c = memory.readByte(address + count);
                     if (c < 0)
                         break;
-                    chars[count++] = (char) c;
+                    chars[start + count++] = (char) c;
                 }
             }
-            setCount(sb, count);
+            setCount(sb, start + count);
             if (count < utflen)
                 parseUtf82(bytes, offset + count, offset + utflen, sb, utflen);
             assert bytes.memory != null;
@@ -1420,6 +1457,16 @@ enum BytesInternal {
         return outOffset;
     }
 
+    static boolean isLatin1(String text, int start, int length) {
+        if (Jvm.isJava9Plus() && Jvm.maxDirectMemory() > 0 && StringUtils.getStringCoder(text) == JAVA9_STRING_CODER_LATIN)
+            return true;
+        for (int i = 0; i < length; i++) {
+            if (text.charAt(start + i) > 0xff)
+                return false;
+        }
+        return true;
+    }
+
     public static void append8bit(@NonNegative long offsetInRDO, RandomDataOutput bytes, @NotNull CharSequence str, @NonNegative int offset, @NonNegative int length)
             throws IllegalArgumentException, BufferOverflowException, BufferUnderflowException,
             IndexOutOfBoundsException, ClosedIllegalStateException, ArithmeticException {
@@ -1429,10 +1476,6 @@ enum BytesInternal {
             @NotNull VanillaBytes vb = (VanillaBytes) bytes;
             if (str instanceof RandomDataInput) {
                 vb.write(offsetInRDO, (RandomDataInput) str, offset, length);
-                return;
-            }
-            if (str instanceof String) {
-                vb.write(offsetInRDO, str, offset, length);
                 return;
             }
         }

@@ -315,11 +315,11 @@ public class UncheckedBytes<U>
             uncheckedWritePosition(wp);
             return this;
         }
+        uncheckedWritePosition(wp);
         for (; i < length; i++) {
             char c = chars[offset + i];
             BytesInternal.appendUtf8Char(this, c);
         }
-        uncheckedWritePosition(wp);
         return this;
     }
 }

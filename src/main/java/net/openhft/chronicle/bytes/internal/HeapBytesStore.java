@@ -332,10 +332,18 @@ public class HeapBytesStore<U>
         requireNonNull(s);
         requireNonNegative(start);
         requireNonNegative(length);
+        if (start > s.length() - length)
+            throw new IndexOutOfBoundsException();
+        long size = (long) BytesUtil.stopBitLength(length) + length;
+        if (position < start() || position > capacity() - size)
+            throw new BufferOverflowException();
         try {
             throwExceptionIfReleased();
             position = BytesInternal.writeStopBit(this, position, length);
-            memory.write8bit(s, start, realUnderlyingObject, dataOffset + position, length);
+            if (BytesInternal.isLatin1(s, start, length))
+                memory.write8bit(s, start, realUnderlyingObject, dataOffset + position, length);
+            else
+                BytesInternal.append8bit(position, this, s, start, length);
             return position + length;
         } catch (NullPointerException ifReleased) {
             throwExceptionIfReleased();
