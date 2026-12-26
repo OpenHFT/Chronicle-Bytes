@@ -3,6 +3,7 @@
  */
 package net.openhft.chronicle.bytes;
 
+import net.openhft.chronicle.core.Jvm;
 import net.openhft.chronicle.core.OS;
 import net.openhft.chronicle.core.io.BackgroundResourceReleaser;
 import net.openhft.chronicle.core.io.ReferenceOwner;
@@ -18,6 +19,7 @@ import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.Assert.*;
@@ -59,6 +61,57 @@ public class MappingSyncLifecycleTest {
                 created.get().release(owner);
             BackgroundResourceReleaser.releasePendingResources();
             PosixAPIHolder.POSIX_API = previous;
+            Files.deleteIfExists(file.toPath());
+        }
+    }
+
+    @Test
+    public void checkedSyncModeSetupFailureReleasesUnpublishedMappingAndPreservesPrimaryFailure() throws Exception {
+        File file = Files.createTempFile("mapping-checked-syncmode", ".dat").toFile();
+        ReferenceOwner owner = ReferenceOwner.temporary("unpublished-checked-mapping");
+        IOException primaryIo = new IOException("injected checked syncMode failure");
+        IOException cleanupIo = new IOException("injected checked release failure");
+        AtomicReference<MappedBytesStore> created = new AtomicReference<>();
+        AtomicBoolean failRelease = new AtomicBoolean(true);
+        try (MappedFile mapped = MappedFile.mappedFile(file, 65536, 0)) {
+            mapped.syncMode(SyncMode.SYNC);
+            IOException actual;
+            try {
+                actual = assertThrows(IOException.class,
+                        () -> mapped.acquireByteStore(owner, 0, null,
+                                (o, m, s, a, c, safe, page) -> {
+                                    MappedBytesStore store = new MappedBytesStore(o, m, s, a, c, safe, page) {
+                                        @Override
+                                        public void syncMode(SyncMode syncMode) {
+                                            throw Jvm.rethrow(primaryIo);
+                                        }
+
+                                        @Override
+                                        public void release(ReferenceOwner id) throws IllegalStateException {
+                                            super.release(id);
+                                            if (failRelease.get() && refCount() == 0)
+                                                throw Jvm.rethrow(cleanupIo);
+                                        }
+                                    };
+                                    created.set(store);
+                                    return store;
+                                }));
+            } finally {
+                failRelease.set(false);
+            }
+            assertSame(primaryIo, actual);
+            assertEquals("Failed syncMode setup must release its unpublished mapping", 0, created.get().refCount());
+
+            MappedBytesStore retry = mapped.acquireByteStore(owner, 0, null, MappedBytesStore::new);
+            try {
+                assertTrue(retry.refCount() > 0);
+            } finally {
+                retry.release(owner);
+            }
+        } finally {
+            if (created.get() != null && created.get().refCount() > 0)
+                created.get().release(owner);
+            BackgroundResourceReleaser.releasePendingResources();
             Files.deleteIfExists(file.toPath());
         }
     }
