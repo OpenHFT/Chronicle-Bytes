@@ -141,7 +141,7 @@ public class MappedBytesStore extends NativeBytesStore<Void> {
 
     @Override
     public byte readByte(@NonNegative long offset) {
-        return memory.readByte(address - start + offset);
+        return memoryOrThrow().readByte(address - start + offset);
     }
 
     @NotNull
@@ -150,7 +150,7 @@ public class MappedBytesStore extends NativeBytesStore<Void> {
             throws IllegalStateException {
         writeCheck.run();
 
-        memory.writeOrderedInt(address - start + offset, i);
+        memoryOrThrow().writeOrderedInt(address - start + offset, i);
         return this;
     }
 
