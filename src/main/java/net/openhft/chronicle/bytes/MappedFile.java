@@ -275,23 +275,53 @@ public abstract class MappedFile extends AbstractCloseableReferenceCounted {
                                         final boolean readOnly)
             throws IOException {
         final RandomAccessFile raf = new CleaningRandomAccessFile(file, readOnly ? "r" : "rw");
+        boolean failed = true;
+        Throwable primary = null;
         try {
+            final MappedFile mappedFile;
             if (raf.length() < capacity) {
                 if (readOnly)
                     throw new IOException("Cannot extend a read-only file " + file);
-                final long required = OS.mapAlign(capacity, PageUtil.getPageSize(file.getAbsolutePath()));
+                final int pageSize = PageUtil.getPageSize(file.getAbsolutePath());
+                final long required = OS.mapAlign(capacity, pageSize);
                 // Match the canonical monitor and process lock used by chunk growth.
                 synchronized (CanonicalPathUtil.of(file)) {
-                    try (FileLock ignore = ReentrantFileLock.lock(file, raf.getChannel())) {
-                        if (raf.length() < required)
-                            raf.setLength(required);
+                    if (raf.length() < required) {
+                        Jvm.doNotCloseOnInterrupt(MappedFile.class, raf.getChannel());
+                        try (FileLock ignore = ReentrantFileLock.lock(file, raf.getChannel())) {
+                            if (raf.length() < required)
+                                raf.setLength(required);
+                        }
                     }
                 }
+                mappedFile = new ChunkedMappedFile(file, raf, chunkSize, overlapSize, pageSize, capacity, readOnly);
+            } else {
+                mappedFile = new ChunkedMappedFile(file, raf, chunkSize, overlapSize, capacity, readOnly);
             }
-            return new ChunkedMappedFile(file, raf, chunkSize, overlapSize, capacity, readOnly);
-        } catch (IOException | RuntimeException | Error failure) {
-            Closeable.closeQuietly(raf);
+            failed = false;
+            return mappedFile;
+        } catch (Throwable failure) {
+            primary = failure;
             throw failure;
+        } finally {
+            if (failed)
+                closeOnFailure(raf, primary);
+        }
+    }
+
+    static void closeOnFailure(@NotNull final java.io.Closeable closeable, @Nullable final Throwable primary)
+            throws IOException {
+        try {
+            closeable.close();
+        } catch (Throwable closeFailure) {
+            if (primary != null) {
+                if (primary != closeFailure)
+                    primary.addSuppressed(closeFailure);
+            } else if (closeFailure instanceof IOException) {
+                throw (IOException) closeFailure;
+            } else {
+                throw Jvm.rethrow(closeFailure);
+            }
         }
     }
 
