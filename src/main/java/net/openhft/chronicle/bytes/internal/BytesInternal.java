@@ -2052,10 +2052,13 @@ enum BytesInternal {
         long availableWidth = negative ? width - 1L : width;
 
         if (decimalPlaces >= digits) {
-            if (decimalPlaces + 2L > availableWidth)
+            long numDigitsRequired = decimalPlaces + 2L;
+            if (numDigitsRequired > availableWidth)
                 throw new IllegalArgumentException("Value do not fit in " + width + " digits");
             if (negative)
                 out.writeByte(offset++, (byte) '-');
+            while (availableWidth-- > numDigitsRequired)
+                out.writeUnsignedByte(offset++, '0');
             out.writeUnsignedByte(offset++, '0');
             out.writeUnsignedByte(offset++, '.');
             while (decimalPlaces-- > digits)
