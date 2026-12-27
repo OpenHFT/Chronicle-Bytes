@@ -2019,7 +2019,8 @@ enum BytesInternal {
         }
         while (digits-- > numDigits)
             out.writeByte(offset++, (byte) '0');
-        out.write(offset, numberBuffer, endIndex, numDigits);
+        for (int i = endIndex; i < numberBuffer.length; i++)
+            out.writeByte(offset++, numberBuffer[i]);
     }
 
     /**
