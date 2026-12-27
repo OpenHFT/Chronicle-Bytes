@@ -659,13 +659,12 @@ enum BytesInternal {
             long b;
             int count = 7;
             while ((b = input.readByte(offset++)) < 0) {
+                if (count == 63)
+                    throw new IORuntimeException("UTF-8 length exceeds ten stop-bit bytes");
                 utfLen |= (b & 0x7FL) << count;
                 count += 7;
             }
             if (b == 0) {
-                if (count > 63)
-                    throw new IORuntimeException(
-                            "Cannot read more than 10 stop bits of negative value");
                 utfLen = ~utfLen;
             } else if (count > 56) {
                 throw new IORuntimeException(
