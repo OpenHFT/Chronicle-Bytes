@@ -7,6 +7,7 @@ import net.openhft.chronicle.bytes.internal.NativeBytesStore;
 import net.openhft.chronicle.bytes.internal.ReferenceCountedUtil;
 import net.openhft.chronicle.bytes.render.DecimalAppender;
 import net.openhft.chronicle.bytes.render.Decimaliser;
+import net.openhft.chronicle.bytes.util.DecoratedBufferOverflowException;
 import net.openhft.chronicle.bytes.util.DecoratedBufferUnderflowException;
 import net.openhft.chronicle.core.annotation.NonNegative;
 import net.openhft.chronicle.core.io.*;
@@ -568,8 +569,16 @@ public class HexDumpBytes
     public Bytes<Void> readPosition(@NonNegative long position) throws BufferUnderflowException, IllegalStateException {
         if (position < 0)
             throw new DecoratedBufferUnderflowException("Negative read position: " + position);
+        long previousBaseReadPosition = base.readPosition();
         base.readPosition(position & MASK);
-        text.readPosition(position >>> 32);
+        boolean failed = true;
+        try {
+            text.readPosition(position >>> 32);
+            failed = false;
+        } finally {
+            if (failed)
+                base.readPosition(previousBaseReadPosition);
+        }
         return this;
     }
 
@@ -578,8 +587,16 @@ public class HexDumpBytes
     public Bytes<Void> readLimit(@NonNegative long limit) throws BufferUnderflowException {
         if (limit < 0)
             throw new DecoratedBufferUnderflowException("Negative read limit: " + limit);
+        long previousBaseReadLimit = base.readLimit();
         base.readLimit(limit & MASK);
-        text.readPosition(limit >>> 32);
+        boolean failed = true;
+        try {
+            text.readPosition(limit >>> 32);
+            failed = false;
+        } finally {
+            if (failed)
+                base.readLimit(previousBaseReadLimit);
+        }
         return this;
     }
 
@@ -864,8 +881,20 @@ public class HexDumpBytes
     @NotNull
     public Bytes<Void> writePosition(@NonNegative long position) throws BufferOverflowException {
         requireNonNegative(position);
+        long textPosition = position >>> 32;
+        if (textPosition > text.writePosition())
+            throw new DecoratedBufferOverflowException(
+                    "Text write position exceeds current text length: " + textPosition + " > " + text.writePosition());
+        long previousBaseWritePosition = base.writePosition();
         base.writePosition(position & MASK);
-        text.writePosition(position >>> 32);
+        boolean failed = true;
+        try {
+            text.writePosition(textPosition);
+            failed = false;
+        } finally {
+            if (failed)
+                base.writePosition(previousBaseWritePosition);
+        }
         return this;
     }
 
