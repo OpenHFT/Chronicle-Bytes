@@ -21,7 +21,9 @@ public interface StopCharsTester {
      * or should throw an IllegalStateException to prevent issues with null-terminated strings.
      *
      * @param ch         the character to test. If this is 0, it should return true or throw an exception.
-     * @param peekNextCh the next character that would be parsed after 'ch'. It can be used for context aware stopping, like identifying escape sequences.
+     * @param peekNextCh the lookahead supplied by the parser. During UTF-8 parsing, {@code ch} is
+     *                   the decoded code point and the lookahead is the next unsigned encoded byte,
+     *                   or {@code -1} at the end of the input.
      * @return true if the provided character is a stop character, false otherwise.
      */
     boolean isStopChar(int ch, int peekNextCh);

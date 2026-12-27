@@ -918,6 +918,7 @@ public interface StreamingDataOutput<S extends StreamingDataOutput<S>> extends S
      *
      * @param codepoint The Unicode code point of the character to be appended.
      * @return The current StreamingDataOutput instance.
+     * @throws IllegalArgumentException       If codepoint is outside the Unicode code point range.
      * @throws BufferOverflowException        If there is not enough space left in the output stream.
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way
@@ -925,6 +926,8 @@ public interface StreamingDataOutput<S extends StreamingDataOutput<S>> extends S
     @NotNull
     default S appendUtf8(int codepoint)
             throws BufferOverflowException, ClosedIllegalStateException, ThreadingIllegalStateException {
+        if (!Character.isValidCodePoint(codepoint))
+            throw new IllegalArgumentException("Invalid code point: 0x" + Integer.toHexString(codepoint));
         BytesInternal.appendUtf8Char(this, codepoint);
         return (S) this;
     }

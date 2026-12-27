@@ -264,6 +264,16 @@ try (Bytes<Void> bytes = Bytes.allocateElasticDirect()) {
 }
 ----
 
+Length-prefixed UTF-8 reads accept the standard four-byte form of a supplementary character.
+The decoded Java text contains its two UTF-16 code units.
+When parsing UTF-8 up to a delimiter, the stop tester receives the complete code point.
+
+Set `bytes.utf8.rejectOverlong=true` (or `-Dchronicle.ea=true` for Early Access, unless `bytes.utf8.rejectOverlong=false`) before initialising Bytes to reject overlong encodings in length-prefixed and stop-character UTF-8 reads.
+This includes the NUL representation written by Java modified UTF-8.
+With both properties unset, length-prefixed readers and the two-character stop tester accept modified NUL.
+The single-character stop tester already rejects it.
+Writer output is independent of this property.
+
 === Bulk Operations (byte[], ByteBuffer, Bytes)
 
 Efficiently transfer blocks of data.

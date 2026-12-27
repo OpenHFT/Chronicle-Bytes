@@ -489,7 +489,7 @@ public abstract class CommonMappedBytes extends MappedBytes {
 
         if (l >= 0)
             return (char) l;
-        return (char) BytesInternal.readStopBit0(this, l);
+        return BytesInternal.stopBitToChar(BytesInternal.readStopBit0(this, l));
     }
 
     @NotNull
