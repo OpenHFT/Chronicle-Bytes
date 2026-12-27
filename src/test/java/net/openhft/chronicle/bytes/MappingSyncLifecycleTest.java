@@ -100,6 +100,8 @@ public class MappingSyncLifecycleTest {
                 failRelease.set(false);
             }
             assertSame(primaryIo, actual);
+            assertEquals(1, actual.getSuppressed().length);
+            assertSame(cleanupIo, actual.getSuppressed()[0]);
             assertEquals("Failed syncMode setup must release its unpublished mapping", 0, created.get().refCount());
 
             MappedBytesStore retry = mapped.acquireByteStore(owner, 0, null, MappedBytesStore::new);

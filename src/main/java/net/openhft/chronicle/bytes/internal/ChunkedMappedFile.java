@@ -220,13 +220,26 @@ public class ChunkedMappedFile extends MappedFile {
             final MappedBytesStore mbs2 =
                     mappedBytesStoreFactory.create(owner, this, chunk * this.chunkSize, address, mappedSize, this.chunkSize, pageSize);
             boolean failed = true;
+            Throwable primary = null;
             try {
                 mbs2.syncMode(syncMode);
                 failed = false;
+            } catch (Throwable t) {
+                primary = t;
+                throw Jvm.rethrow(t);
             } finally {
                 if (failed) {
                     // The store is not published yet; failed handle retention must unmap it.
-                    closeQuietly((AutoCloseable) () -> mbs2.release(owner));
+                    try {
+                        mbs2.release(owner);
+                    } catch (Throwable releaseFailure) {
+                        if (primary != null) {
+                            if (primary != releaseFailure)
+                                primary.addSuppressed(releaseFailure);
+                        } else {
+                            throw Jvm.rethrow(releaseFailure);
+                        }
+                    }
                 }
             }
             if (RETAIN)
