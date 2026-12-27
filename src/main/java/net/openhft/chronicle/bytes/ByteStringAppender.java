@@ -307,7 +307,7 @@ public interface ByteStringAppender<B extends ByteStringAppender<B>> extends Str
     }
 
     /**
-     * Appends a String to the Bytes in ISO-8859-1.
+     * Appends a String to the Bytes in ISO-8859-1. Characters above 255 become '?'.
      *
      * @param cs the CharSequence to append
      * @return this

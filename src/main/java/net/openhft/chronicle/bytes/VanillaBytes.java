@@ -91,31 +91,12 @@ public class VanillaBytes<U>
     }
 
     @Java9
-    private static boolean isEqual0(byte[] bytes, byte coder, @NotNull NativeBytesStore bs, long address) {
-
+    private static boolean isEqual0(byte[] bytes, @NotNull NativeBytesStore bs, long address) {
         @Nullable Memory memory = bs.memory;
-
-        if (coder == 0) {
-            int i = 0;
-            for (; i < bytes.length; i++) {
-                byte b = memory.readByte(address + i);
-                char c = (char) (bytes[i] & 0xFF);
-                if (b != c) {
-                    return false;
-                }
-            }
-        } else {
-            int i = 0;
-            for (; i < bytes.length; i++) {
-                byte b = memory.readByte(address + i);
-                char c = (char) (((bytes[i + 1] & 0xFF) << 8) | (bytes[i] & 0xFF));
-
-                if (b != c) {
-                    return false;
-                }
-            }
+        for (int i = 0; i < bytes.length; i++) {
+            if (memory.readByte(address + i) != bytes[i])
+                return false;
         }
-
         return true;
     }
 
@@ -152,20 +133,10 @@ public class VanillaBytes<U>
     }
 
     @Java9
-    private static boolean isEqual1(byte[] bytes, byte coder, @NotNull BytesStore<?, ?> bytesStore, @NonNegative long readPosition)
+    private static boolean isEqual1(byte[] bytes, @NotNull BytesStore<?, ?> bytesStore, @NonNegative long readPosition)
             throws BufferUnderflowException {
         for (int i = 0; i < bytes.length; i++) {
-            int b = bytesStore.readByte(readPosition + i) & 0xFF;
-            char c;
-
-            if (coder == 0) {
-                c = (char) (bytes[i] & 0xFF);
-            } else {
-                c = (char) (((bytes[i + 1] & 0xFF) << 8) | (bytes[i] & 0xFF));
-                i++;
-            }
-
-            if (b != c)
+            if (bytesStore.readByte(readPosition + i) != bytes[i])
                 return false;
         }
         return true;
@@ -236,15 +207,16 @@ public class VanillaBytes<U>
         long realLength = realReadRemaining();
 
         if (Jvm.isJava9Plus() && Jvm.maxDirectMemory() > 0) {
+            if (StringUtils.getStringCoder(other) != JAVA9_STRING_CODER_LATIN)
+                return StringUtils.isEqual(this, other);
             byte[] bytes = StringUtils.extractBytes(other);
-            byte coder = StringUtils.getStringCoder(other);
             if (bytesStore instanceof NativeBytesStore && realLength == readRemaining()) {
                 @NotNull NativeBytesStore bs = (NativeBytesStore) this.bytesStore;
                 long address = bs.addressForRead(readPosition);
-                return isEqual0(bytes, coder, bs, address);
+                return isEqual0(bytes, bs, address);
 
             } else {
-                return isEqual1(bytes, coder, bytesStore, readPosition);
+                return isEqual1(bytes, bytesStore, readPosition);
             }
         } else {
             char[] chars = StringUtils.extractChars(other);
@@ -487,41 +459,11 @@ public class VanillaBytes<U>
     @NotNull
     private Bytes<U> append8bitNBSS(@NotNull String s)
             throws BufferOverflowException, ClosedIllegalStateException, ThreadingIllegalStateException {
-        int length = s.length();
-        long offset = writeOffsetPositionMoved(length); // can re-assign the byteStore if not large enough.
-        // only valid after the previous call
-        NativeBytesStore bytesStore = (NativeBytesStore) this.bytesStore;
-        final long address = bytesStore.address + bytesStore.translate(offset);
-        @Nullable final Memory memory = bytesStore.memory;
-
-        if (memory == null) {
-            bytesStore.throwExceptionIfReleased();
-            throw new NullPointerException("byteStore.memory is null.");
+        if (Jvm.isJava9Plus() && Jvm.maxDirectMemory() > 0 && StringUtils.getStringCoder(s) == JAVA9_STRING_CODER_LATIN) {
+            byte[] latin1 = StringUtils.extractBytes(s);
+            return write(latin1, 0, latin1.length);
         }
-
-        if (Jvm.isJava9Plus() && Jvm.maxDirectMemory() > 0) {
-            final byte[] chars = StringUtils.extractBytes(s);
-
-            int i;
-            for (i = 0; i < length; i++) {
-                memory.writeByte(address + i, chars[i]);
-            }
-        } else {
-            final char[] chars = StringUtils.extractChars(s);
-            int i;
-            for (i = 0; i < length - 3; i += 4) {
-                int c0 = chars[i] & 0xFF;
-                int c1 = chars[i + 1] & 0xFF;
-                int c2 = chars[i + 2] & 0xFF;
-                int c3 = chars[i + 3] & 0xFF;
-                memory.writeInt(address + i, c0 | (c1 << 8) | (c2 << 16) | (c3 << 24));
-            }
-            for (; i < length; i++) {
-                int c0 = chars[i];
-                memory.writeByte(address + i, (byte) c0);
-            }
-        }
-        return this;
+        return append8bit0(s);
     }
 
     @Override

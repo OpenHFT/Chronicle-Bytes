@@ -896,16 +896,9 @@ public class UncheckedNativeBytes<U>
         long address = bytesStore.addressForWrite(offset);
         @Nullable Memory memory = UnsafeMemory.MEMORY;
         assert memory != null;
-        int i = 0;
-        for (; i < length - 1; i += 2) {
+        for (int i = 0; i < length; i++) {
             char c = cs.charAt(i);
-            char c2 = cs.charAt(i + 1);
-            memory.writeByte(address + i, (byte) c);
-            memory.writeByte(address + i + 1, (byte) c2);
-        }
-        for (; i < length; i++) {
-            char c = cs.charAt(i);
-            memory.writeByte(address + i, (byte) c);
+            memory.writeByte(address + i, (byte) (c <= 0xff ? c : '?'));
         }
 
         return this;
