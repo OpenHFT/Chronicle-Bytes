@@ -2265,7 +2265,8 @@ enum BytesInternal {
     /**
      * Appends given long value with given decimalPlaces to RandomDataOutput out
      *
-     * @param width Maximum width. I will be padded with zeros to the left if necessary
+     * @param width the field width
+     * @throws IllegalArgumentException if decimalPlaces is negative or the value does not fit
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way.
      */

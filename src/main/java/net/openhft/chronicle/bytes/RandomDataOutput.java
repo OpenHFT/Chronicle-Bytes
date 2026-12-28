@@ -472,11 +472,13 @@ public interface RandomDataOutput<R extends RandomDataOutput<R>> extends RandomC
             throws ClosedIllegalStateException;
 
     /**
-     * Appends a long value as a string with a specified number of digits at the given offset.
+     * Writes a zero-padded integer into a field of exactly {@code digits} characters.
+     * A minus sign occupies the first character of a negative field.
+     * A value that does not fit is rejected before any character is written.
      *
      * @param offset the non-negative offset to append the string at.
      * @param value  the long value to be appended.
-     * @param digits the number of digits in the appended string.
+     * @param digits the positive field width, including any sign.
      * @return a reference to this instance.
      * @throws BufferOverflowException        If the capacity of this data output was exceeded.
      * @throws IllegalArgumentException       If the number of digits is not compatible with the long value.
