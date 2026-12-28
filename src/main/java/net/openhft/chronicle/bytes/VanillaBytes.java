@@ -6,6 +6,7 @@ package net.openhft.chronicle.bytes;
 import net.openhft.chronicle.bytes.internal.BytesInternal;
 import net.openhft.chronicle.bytes.internal.NativeBytesStore;
 import net.openhft.chronicle.bytes.internal.ReferenceCountedUtil;
+import net.openhft.chronicle.bytes.util.DecoratedBufferUnderflowException;
 import net.openhft.chronicle.core.*;
 import net.openhft.chronicle.core.annotation.Java9;
 import net.openhft.chronicle.core.annotation.NonNegative;
@@ -417,6 +418,7 @@ public class VanillaBytes<U>
             requireNonNegative(offset);
             requireNonNegative(length);
         }
+        BytesInternal.requireInsideSourceStore(bytes, offset, length);
         return write0(bytes, offset, length);
     }
 
@@ -576,19 +578,45 @@ public class VanillaBytes<U>
         }
     }
 
+    /**
+     * Copies {@code length} bytes from the read position into {@code chars}, one ISO-8859-1 char per byte.
+     * The read position is not changed.
+     *
+     * @param chars  the destination, at least {@code length} long
+     * @param length the number of bytes to copy
+     * @throws BufferUnderflowException    If {@code length} is greater than {@link #readRemaining()}
+     * @throws ClosedIllegalStateException If the resource has been released or closed.
+     */
     public void read8Bit(char[] chars, @NonNegative int length)
             throws BufferUnderflowException, ClosedIllegalStateException {
         ReportUnoptimised.reportOnce();
 
         if (isDirectMemory()) {
             long position = readPosition();
+            readCheckDirectRange(position, length, false);
             @NotNull NativeBytesStore nbs = (NativeBytesStore) bytesStore();
             nbs.read8bit(position, chars, length);
         } else {
             long pos = this.readPosition();
+            readCheckOffset(pos, length, false);
             for (int i = 0; i < length; i++)
                 chars[i] = (char) this.readUnsignedByte(pos + i);
         }
+    }
+
+    /**
+     * Checks once, before a direct-memory loop, that {@code [offset, offset + length)} lies within this
+     * Bytes' limits and within the memory the underlying store has actually allocated.
+     */
+    private void readCheckDirectRange(@NonNegative long offset, @NonNegative long length, boolean given)
+            throws BufferUnderflowException, ClosedIllegalStateException {
+        if (length < 0)
+            throw new IllegalArgumentException("length: " + length);
+        readCheckOffset(offset, length, given);
+        final long realCapacity = bytesStore.realCapacity();
+        if (offset + length > realCapacity)
+            throw new DecoratedBufferUnderflowException(String.format(
+                    "Offset: %d + length: %d > realCapacity: %d", offset, length, realCapacity));
     }
 
     // TODO: protected?
@@ -604,9 +632,11 @@ public class VanillaBytes<U>
             bytesStore.throwExceptionIfReleased();
             throw new NullPointerException("bytesStore.memory");
         }
+        final int len = end - start;
+        if (len > 0)
+            readCheckDirectRange(start, len, true);
         final long addr = bytesStore.addressForRead(start);
         int i = 0;
-        final int len = end - start;
         for (; i < len - 3; i += 4) {
             b += (byte) (memory.readByte(addr + i)
                                 + memory.readByte(addr + i + 1)

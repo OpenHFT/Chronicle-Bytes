@@ -905,6 +905,8 @@ public abstract class AbstractBytes<U>
         requireNonNull(byteArray);
         requireNonNegative(offset);
         requireNonNegative(length);
+        if (length > byteArray.length - offset)
+            throw newArrayRangeException(byteArray, offset, length);
         long remaining = length;
         while (remaining > 0) {
             int copy = (int) Math.min(remaining, safeCopySize()); // copy 64 KB at a time.
@@ -1016,6 +1018,7 @@ public abstract class AbstractBytes<U>
         long size = (long) BytesUtil.stopBitLength(length) + length;
         if (position > writeLimit - size)
             throw new BufferOverflowException();
+        requireNonNegative(start);
         ensureCapacity(position + size);
         writeCheckOffset(position, size);
         return bytesStore.write8bit(position, s, start, length);
@@ -1116,6 +1119,21 @@ public abstract class AbstractBytes<U>
         if (offset > limit0 || adding > limit0 - offset) {
             throw newBOEReadUpper(offset, adding, given);
         }
+    }
+
+    /**
+     * Rejects an absolute read that ends beyond the memory the current store has allocated. Elastic subclasses call
+     * this after {@link #readCheckOffset(long, long, boolean)}: their {@code writeLimit()} is the maximum capacity, so
+     * it does not bound the memory that exists, and an absolute read does not grow the buffer.
+     */
+    final void readCheckAllocated(@NonNegative long offset, long adding)
+            throws DecoratedBufferUnderflowException {
+        if (BYTES_BOUNDS_UNCHECKED)
+            return;
+        final long safeLimit = bytesStore.safeLimit();
+        if (offset + adding > safeLimit)
+            throw new DecoratedBufferUnderflowException(String.format(
+                    "readCheckOffset failed. Offset: %d + adding: %d > allocated limit: %d", offset, adding, safeLimit));
     }
 
     @NotNull
@@ -1324,6 +1342,8 @@ public abstract class AbstractBytes<U>
         if (remaining <= 0)
             return -1;
         final int totalToCopy = (int) Math.min(len, remaining);
+        if (off < 0 || totalToCopy < 0 || totalToCopy > bytes.length - off)
+            throw new IllegalArgumentException("Invalid offset or length, array's length is " + bytes.length);
         int remainingToCopy = totalToCopy;
         int currentOffset = off;
         while (remainingToCopy > 0) {
@@ -1351,8 +1371,8 @@ public abstract class AbstractBytes<U>
             throws BufferOverflowException, ClosedIllegalStateException, IllegalArgumentException, ThreadingIllegalStateException {
         requireNonNegative(offset);
         requireNonNegative(length);
-        if (offset > byteArray.length - length) {
-            throw new DecoratedBufferOverflowException("bytes.length=" + byteArray.length + ", " + "length=" + length + ", offset=" + offset);
+        if (offset > byteArray.length || length > byteArray.length - offset) {
+            throw newArrayRangeException(byteArray, offset, length);
         }
         if (length > writeRemaining()) {
             throw new DecoratedBufferOverflowException(
@@ -1369,6 +1389,11 @@ public abstract class AbstractBytes<U>
             remaining -= copy;
         }
         return this;
+    }
+
+    @NotNull
+    static DecoratedBufferOverflowException newArrayRangeException(byte[] byteArray, int offset, int length) {
+        return new DecoratedBufferOverflowException("bytes.length=" + byteArray.length + ", " + "length=" + length + ", offset=" + offset);
     }
 
     protected int safeCopySize() {

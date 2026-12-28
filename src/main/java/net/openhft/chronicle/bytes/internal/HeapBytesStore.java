@@ -6,6 +6,7 @@ package net.openhft.chronicle.bytes.internal;
 import net.openhft.chronicle.bytes.BytesStore;
 import net.openhft.chronicle.bytes.BytesUtil;
 import net.openhft.chronicle.bytes.RandomDataInput;
+import net.openhft.chronicle.bytes.util.DecoratedBufferOverflowException;
 import net.openhft.chronicle.core.Jvm;
 import net.openhft.chronicle.core.Maths;
 import net.openhft.chronicle.core.UnsafeMemory;
@@ -75,6 +76,8 @@ public class HeapBytesStore<U>
         final BytesFieldInfo lookup = BytesFieldInfo.lookup(o.getClass());
         final long start = lookup.startOf(groupName);
         final long length = lookup.lengthOf(groupName);
+        if (padding < 0 || padding > length)
+            throw new IllegalArgumentException("padding " + padding + " outside 0.." + length + " for group " + groupName);
         return new HeapBytesStore<>(o, start + padding, length - padding);
     }
 
@@ -109,6 +112,7 @@ public class HeapBytesStore<U>
             throws BufferUnderflowException, ArithmeticException {
         if (from < 0 || to < 0) throw new IllegalArgumentException();
         if (length < 0 || (int) length != length) throw new IllegalArgumentException();
+        BytesInternal.requireMoveInside(from, to, length, capacity);
         throwExceptionIfReleased();
         try {
             memory.copyMemory(realUnderlyingObject, dataOffset + from, realUnderlyingObject, dataOffset + to, (int) length);
@@ -192,6 +196,8 @@ public class HeapBytesStore<U>
         requireNonNegative(length);
         try {
             int len = Maths.toUInt31(Math.min(length, requireNonNegative(readLimit() - offsetInRDI)));
+            if (len > bytes.length - offset)
+                throw new IllegalArgumentException("Invalid offset or length, array's length is " + bytes.length);
             memory.copyMemory(realUnderlyingObject, this.dataOffset + offsetInRDI, bytes, Jvm.arrayByteBaseOffset() + offset, len);
             return len;
         } catch (NullPointerException ifReleased) {
@@ -524,6 +530,8 @@ public class HeapBytesStore<U>
         requireNonNull(byteArray);
         requireNonNegative(offset);
         requireNonNegative(length);
+        if (length > byteArray.length - offset)
+            throw new DecoratedBufferOverflowException("bytes.length=" + byteArray.length + ", length=" + length + ", offset=" + offset);
         try {
             copyMemory0(offsetInRDO, offset, length, byteArray);
             return this;
@@ -573,6 +581,7 @@ public class HeapBytesStore<U>
         requireNonNegative(readOffset);
         requireNonNegative(length);
         throwExceptionIfReleased();
+        BytesInternal.requireInsideSourceStore(bytes, readOffset, length);
         if (length == (int) length) {
             int length0 = (int) length;
 

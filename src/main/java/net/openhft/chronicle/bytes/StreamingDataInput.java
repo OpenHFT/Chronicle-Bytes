@@ -736,6 +736,8 @@ public interface StreamingDataInput<S extends StreamingDataInput<S>> extends Str
      * @param len   the maximum number of bytes to read
      * @return the number of bytes read, or -1 if the end of the stream is reached
      * @throws BufferUnderflowException       If there's not enough data to read
+     * @throws IllegalArgumentException       If the bytes to copy, {@code min(len, readRemaining())}, do not fit in
+     *                                        {@code bytes} from {@code off}; no input is consumed
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way
      */

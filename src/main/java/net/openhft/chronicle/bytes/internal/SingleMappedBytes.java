@@ -218,7 +218,8 @@ public class SingleMappedBytes extends CommonMappedBytes {
             throws BufferOverflowException, IllegalStateException {
         throwExceptionIfClosed();
 
-        if (offset < 0 || offset > capacity())
+        // the CAS touches 8 bytes, so the last valid offset is capacity() - 8, as in ChunkedMappedBytes.
+        if (offset < 0 || offset > capacity() - 8L)
             throw newBufferOverflowException(offset);
 
         return bytesStore.compareAndSwapLong(offset, expected, value);

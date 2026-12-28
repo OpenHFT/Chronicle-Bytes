@@ -615,6 +615,8 @@ public interface RandomDataInput extends RandomCommon {
      * @param offset      the start offset in the byte array at which the data is written.
      * @param length      the maximum number of bytes to read.
      * @return the actual number of bytes read into the byte array.
+     * @throws IllegalArgumentException       If the bytes to copy, at most {@code length} and the readable bytes from
+     *                                        {@code offsetInRDI}, do not fit in {@code bytes} from {@code offset}
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way
      */

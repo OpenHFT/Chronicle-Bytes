@@ -4,6 +4,8 @@
 package net.openhft.chronicle.bytes.internal;
 
 import net.openhft.chronicle.bytes.*;
+import net.openhft.chronicle.bytes.util.DecoratedBufferOverflowException;
+import net.openhft.chronicle.bytes.util.DecoratedBufferUnderflowException;
 import net.openhft.chronicle.core.*;
 import net.openhft.chronicle.core.annotation.NonNegative;
 import net.openhft.chronicle.core.cleaner.CleanerServiceLocator;
@@ -247,7 +249,8 @@ public class NativeBytesStore<U>
     @Override
     public void move(@NonNegative long from, @NonNegative long to, @NonNegative long length)
             throws BufferUnderflowException, ClosedIllegalStateException {
-        if (from < 0 || to < 0) throw new IllegalArgumentException();
+        if (from < 0 || to < 0 || length < 0) throw new IllegalArgumentException();
+        BytesInternal.requireMoveInside(from, to, length, limit - start());
         long addr = this.address;
         if (addr == 0) throwException(null);
         memoryCopyMemory(addr + from, addr + to, length);
@@ -291,12 +294,13 @@ public class NativeBytesStore<U>
     public BytesStore<NativeBytesStore<U>, U> copy()
             throws ClosedIllegalStateException {
         if (underlyingObject == null) {
+            // capacity() is the maximum size of an elastic store; only realCapacity() bytes are allocated
             @NotNull NativeBytesStore<Void> copy = of(realCapacity(), false, true);
-            memoryCopyMemory(address, copy.address, capacity());
+            memoryCopyMemory(address, copy.address, realCapacity());
             return uncheckedCast(copy);
 
         } else if (underlyingObject instanceof ByteBuffer) {
-            ByteBuffer bb = ByteBuffer.allocateDirect(Maths.toInt32(capacity()));
+            ByteBuffer bb = ByteBuffer.allocateDirect(Maths.toInt32(realCapacity()));
             bb.put((ByteBuffer) underlyingObject);
             bb.clear();
             return uncheckedCast(wrap(bb));
@@ -338,8 +342,11 @@ public class NativeBytesStore<U>
             return this;
         if (start < start())
             start = start();
-        if (end > capacity())
-            end = capacity();
+        // only realCapacity() bytes are allocated; capacity() of an elastic store is its maximum size
+        if (end > realCapacity())
+            end = realCapacity();
+        if (end <= start)
+            return this;
 
         final Memory mem = memoryOrThrow();
         // don't dirty cache lines unnecessarily
@@ -544,6 +551,8 @@ public class NativeBytesStore<U>
         requireNonNull(byteArray);
         Longs.requireNonNegative(offset);
         Longs.requireNonNegative(length);
+        if (offset > byteArray.length || length > byteArray.length - offset)
+            throw new DecoratedBufferOverflowException("bytes.length=" + byteArray.length + ", length=" + length + ", offset=" + offset);
         memoryOrThrow().copyMemory(byteArray, offset, address + translate(offsetInRDO), length);
         return this;
     }
@@ -570,6 +579,7 @@ public class NativeBytesStore<U>
         requireNonNegative(readOffset);
         requireNonNegative(length);
         throwExceptionIfReleased();
+        BytesInternal.requireInsideSourceStore(bytes, readOffset, length);
         if (bytes.isDirectMemory()) {
             //! addressForRead(readOffset) promises only the source's overlap, yet the whole length was copied raw: a copy
             //! from a zero-overlap MappedBytes started shortly before its chunk end crashed the JVM or copied garbage.
@@ -659,13 +669,23 @@ public class NativeBytesStore<U>
     @Override
     public void nativeRead(@NonNegative long position, long address, @NonNegative long size)
             throws BufferUnderflowException, ClosedIllegalStateException {
-        memoryCopyMemory(addressForRead(position), address, size);
+        requireNonNegative(size);
+        final long from = addressForRead(position);
+        if (size > realCapacity() - position)
+            throw new DecoratedBufferUnderflowException(
+                    String.format("nativeRead failed. Position: %d + size: %d > realCapacity: %d", position, size, realCapacity()));
+        memoryCopyMemory(from, address, size);
     }
 
     @Override
     public void nativeWrite(long address, @NonNegative long position, @NonNegative long size)
             throws BufferOverflowException, ClosedIllegalStateException, ThreadingIllegalStateException {
-        memoryCopyMemory(address, addressForWrite(position), size);
+        requireNonNegative(size);
+        final long to = addressForWrite(position);
+        if (size > realCapacity() - position)
+            throw new DecoratedBufferOverflowException(
+                    String.format("nativeWrite failed. Position: %d + size: %d > realCapacity: %d", position, size, realCapacity()));
+        memoryCopyMemory(address, to, size);
     }
 
     void write8bit(@NonNegative long position, char[] chars, @NonNegative int offset, @NonNegative int length)
@@ -756,7 +776,14 @@ public class NativeBytesStore<U>
     public long appendUtf8(@NonNegative long pos, char[] chars, @NonNegative int offset, @NonNegative int length)
             throws BufferOverflowException, ClosedIllegalStateException, ThreadingIllegalStateException {
         requireNonNull(chars);
-        if (pos + length > realCapacity())
+        // A char encodes to at most 3 bytes; only scan for the exact UTF-8 length when that bound does not fit.
+        requireNonNegative(offset);
+        requireNonNegative(length);
+        if (length > chars.length - offset)
+            throw new IndexOutOfBoundsException();
+        final long remaining = realCapacity() - requireNonNegative(pos);
+        if (pos < start() || length > remaining
+                || (3L * length > remaining && AppendableUtil.findUtf8Length(chars, offset, length) > remaining))
             throw new BufferOverflowException();
 
         long addr = this.address + translate(0);
@@ -879,9 +906,14 @@ public class NativeBytesStore<U>
     @Override
     public long read(@NonNegative long offsetInRDI, byte[] bytes, @NonNegative int offset, @NonNegative int length) {
         requireNonNull(bytes);
+        requireNonNegative(offset);
+        requireNonNegative(length);
         int len = Maths.toUInt31(Math.min(length, requireNonNegative(readLimit() - offsetInRDI)));
-
-        memoryOrThrow().readBytes(this.address + translate(offsetInRDI), bytes, offset, len);
+        if (len > bytes.length - offset)
+            throw new ArrayIndexOutOfBoundsException("offset=" + offset + ", length=" + len + ", capacity=" + bytes.length);
+        if (len == 0)
+            return 0;
+        memoryOrThrow().readBytes(addressForRead(offsetInRDI), bytes, offset, len);
         return len;
     }
 
@@ -937,6 +969,9 @@ public class NativeBytesStore<U>
             return false;
         // MEMORY and address outlive a release; without this check a released store compared freed memory.
         memoryOrThrow();
+        if (start < start() || length > realCapacity() - start)
+            throw new DecoratedBufferUnderflowException(String.format(
+                    "isEqual failed. Start: %d + length: %d is outside [%d, %d)", start, length, start(), realCapacity()));
         return MEMORY.isEqual(addressForRead(start), s, (int) length);
     }
 
@@ -957,8 +992,11 @@ public class NativeBytesStore<U>
 
     @Override
     public long appendAndReturnLength(long writePosition, boolean negative, long mantissa, int exponent, boolean append0) {
-        if (writePosition + BytesInternal.digitsForExponent(exponent) > capacity())
-            throw new IllegalArgumentException();
+        final int maxLength = BytesInternal.digitsForExponent(exponent);
+        if (writePosition < start() || maxLength > realCapacity() - writePosition)
+            throw new DecoratedBufferOverflowException(
+                    String.format("appendAndReturnLength failed. Position: %d + up to %d bytes > realCapacity: %d",
+                            writePosition, maxLength, realCapacity()));
         throwExceptionIfReleased();
         try {
             long start = address + translate(writePosition);

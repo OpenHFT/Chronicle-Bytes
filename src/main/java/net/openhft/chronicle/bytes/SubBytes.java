@@ -3,6 +3,7 @@
  */
 package net.openhft.chronicle.bytes;
 
+import net.openhft.chronicle.bytes.util.DecoratedBufferUnderflowException;
 import net.openhft.chronicle.core.annotation.NonNegative;
 import net.openhft.chronicle.core.io.ClosedIllegalStateException;
 import net.openhft.chronicle.core.io.ThreadingIllegalStateException;
@@ -24,25 +25,34 @@ public class SubBytes<U> extends VanillaBytes<U> {
 
     /**
      * Creates a sub region view of the supplied {@code bytesStore}.
-     * The new view spans from {@code start} for {@code capacity} bytes.
-     * The initial read and write positions are set to {@code start} and the
-     * write limit to {@code start + capacity}.
+     * The new view spans the absolute offsets {@code start} (inclusive) to
+     * {@code capacity} (exclusive) of the parent store. The initial read and write
+     * positions are set to {@code start} and the read and write limits to {@code capacity}.
      *
      * @param bytesStore the parent store
      * @param start      absolute start offset within {@code bytesStore}
-     * @param capacity   number of bytes in the sub region
-     * @throws BufferUnderflowException       if {@code start + capacity} exceeds the parent capacity
+     * @param capacity   absolute end offset (exclusive) within {@code bytesStore}; this is also the view's capacity
+     * @throws BufferUnderflowException       if {@code start} is before {@code bytesStore.start()},
+     *                                        {@code capacity} is less than {@code start}, or
+     *                                        {@code capacity} exceeds {@code bytesStore.realCapacity()}
      * @throws ClosedIllegalStateException    if the resource has been released or closed
      * @throws ThreadingIllegalStateException if accessed by multiple threads in an unsafe way
      */
     @SuppressWarnings("this-escape")
     public SubBytes(@NotNull BytesStore<?, ?> bytesStore, @NonNegative long start, @NonNegative long capacity)
             throws IllegalStateException, IllegalArgumentException, BufferUnderflowException {
-        super(bytesStore);
+        super(checkRange(bytesStore, start, capacity));
         this.start = start;
         this.capacity = capacity;
         clear();
         readLimit(writeLimit());
+    }
+
+    private static BytesStore<?, ?> checkRange(BytesStore<?, ?> bytesStore, long start, long capacity) {
+        if (start < bytesStore.start() || capacity < start || capacity > bytesStore.realCapacity())
+            throw new DecoratedBufferUnderflowException("SubBytes start: " + start + ", end: " + capacity
+                    + " outside store [" + bytesStore.start() + ", " + bytesStore.realCapacity() + "]");
+        return bytesStore;
     }
 
     /**

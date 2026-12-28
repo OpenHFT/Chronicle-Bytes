@@ -4093,6 +4093,39 @@ enum BytesInternal {
                 && store.inside(offset, length);
     }
 
+    /**
+     * Checks that a move of {@code length} bytes from {@code from} to {@code to} stays inside {@code [0, size)}.
+     *
+     * @throws BufferUnderflowException if the source range is outside
+     * @throws BufferOverflowException  if the destination range is outside
+     */
+    public static void requireMoveInside(final long from, final long to, final long length, final long size)
+            throws BufferUnderflowException, BufferOverflowException {
+        if (length > size - from)
+            throw new DecoratedBufferUnderflowException("move from " + from + " of " + length + " bytes exceeds " + size);
+        if (length > size - to)
+            throw new DecoratedBufferOverflowException("move to " + to + " of " + length + " bytes exceeds " + size);
+    }
+
+    /**
+     * Rejects a copy range outside {@code source} when it is a plain {@link BytesStore}. A store's absolute accessors
+     * do not check bounds, so a copy from one must; a {@link Bytes} source checks its own reads and is not affected.
+     *
+     * @throws BufferUnderflowException if the range is not inside the store's memory
+     */
+    public static void requireInsideSourceStore(@NotNull final RandomDataInput source,
+                                                @NonNegative final long offset,
+                                                @NonNegative final long length)
+            throws BufferUnderflowException {
+        if (!(source instanceof BytesStore) || source instanceof Bytes)
+            return;
+        final BytesStore<?, ?> store = (BytesStore<?, ?>) source;
+        if (offset < store.start() || length > store.realCapacity() - offset)
+            throw new DecoratedBufferUnderflowException(String.format(
+                    "Cannot copy %d bytes from offset %d of a store with start %d and realCapacity %d",
+                    length, offset, store.start(), store.realCapacity()));
+    }
+
     public static void writeFully(@NotNull final RandomDataInput bytes,
                                   @NonNegative final long offset,
                                   @NonNegative final long length,
@@ -4378,7 +4411,7 @@ enum BytesInternal {
     }
 
     public static int digitsForExponent(int exponent) {
-        return 21 + Math.abs(exponent);
+        return Math.toIntExact(21L + Math.abs((long) exponent));
     }
 
     static class DateCache {

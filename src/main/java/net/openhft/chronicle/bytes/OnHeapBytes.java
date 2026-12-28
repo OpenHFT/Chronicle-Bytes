@@ -11,6 +11,7 @@ import net.openhft.chronicle.core.io.ThreadingIllegalStateException;
 import org.jetbrains.annotations.NotNull;
 
 import java.nio.BufferOverflowException;
+import java.nio.BufferUnderflowException;
 
 import static net.openhft.chronicle.core.Jvm.uncheckedCast;
 
@@ -70,6 +71,14 @@ public class OnHeapBytes extends VanillaBytes<byte[]> {
             if (offset < 0) throw new IllegalArgumentException();
             throw new BufferOverflowException();
         }
+    }
+
+    @Override
+    protected void readCheckOffset(@NonNegative long offset, long adding, boolean given)
+            throws BufferUnderflowException, ClosedIllegalStateException, ThreadingIllegalStateException {
+        super.readCheckOffset(offset, adding, given);
+        if (given)
+            readCheckAllocated(offset, adding);
     }
 
     private void throwBeyondWriteLimit(@NonNegative long advance, @NonNegative long writeEnd)

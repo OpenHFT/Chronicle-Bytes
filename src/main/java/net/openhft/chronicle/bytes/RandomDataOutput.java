@@ -395,7 +395,8 @@ public interface RandomDataOutput<R extends RandomDataOutput<R>> extends RandomC
      * @param readOffset  the non-negative offset within the byte array where the segment begins.
      * @param length      the non-negative length of the segment.
      * @return a reference to this instance.
-     * @throws BufferOverflowException        If the capacity of this data output was exceeded.
+     * @throws BufferOverflowException        If the capacity of this data output was exceeded, or the segment
+     *                                        {@code [readOffset, readOffset + length)} is not inside {@code byteArray}.
      * @throws IllegalArgumentException       If any of the provided offsets or length are negative.
      * @throws NullPointerException           If the provided byte array is null.
      * @throws ClosedIllegalStateException    If the resource has been released or closed.

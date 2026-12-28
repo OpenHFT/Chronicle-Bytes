@@ -110,12 +110,17 @@ compared ranges do not fit the current mappings, including when vectorisation is
 Equality retains its zero-filled unallocated-tail semantics, and comparisons preserve the read positions.
 `peekUnsignedByte(offset)` answers for every chunk, not only the first. A direct store returns `-1` for
 an offset outside its mapping before translating the address, including with assertions enabled. A copy from any
-`Bytes` whose range exceeds its store throws `BufferUnderflowException` instead of reading past the store. On every
+`Bytes` whose range exceeds its store throws `BufferUnderflowException` instead of reading past the store.
+So does a copy from a plain `BytesStore` source (`write(BytesStore, offset, length)`, `write(offset, store, ...)`
+and `subBytes`) whose range exceeds the store's `realCapacity()`. On every
 backend, stop-character UTF-8 parsing ends on a clean end of input between complete characters, rejects the
 overlong lead bytes 0xC0 and 0xC1 and three-byte overlong encodings starting with E0 80..9F,
 and throws on truncated characters or invalid continuation bytes. The stop-character decoder retains
 three-byte surrogate code units (ED A0..BF 80..BF), as emitted by `appendUtf8Char`; it is not a strict
 Unicode-scalar UTF-8 validator.
+
+A `SubBytes` view must fit the allocation when it is created. A rejected view leaves the parent's reference count unchanged.
+A writable view of a `PointerBytesStore` takes its initial limit from the current region. Set the region before creating the view, or call `clear()` on an existing view after rebinding it.
 
 == On-Heap Stores
 

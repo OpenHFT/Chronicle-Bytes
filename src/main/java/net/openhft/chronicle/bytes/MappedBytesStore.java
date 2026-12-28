@@ -132,11 +132,12 @@ public class MappedBytesStore extends NativeBytesStore<Void> {
     }
 
     /**
-     * Same as {@link #inside(long)} but also checks the end of the supplied range.
+     * Same as {@link #inside(long)} but also checks the end of the supplied range. A negative {@code bufferSize}
+     * returns {@code false}, as does any range whose end would pass {@link Long#MAX_VALUE}.
      */
     @Override
     public boolean inside(@NonNegative long offset, @NonNegative long bufferSize) {
-        return start <= offset && offset + bufferSize <= limit;
+        return start <= offset && bufferSize >= 0 && bufferSize <= limit - offset;
     }
 
     @Override

@@ -179,6 +179,9 @@ assert nioBuffer.getInt() == 100;
 _Invariant Rule_: `start() <= readPosition() <= writePosition() <= writeLimit() <= capacity()`.
 And `readPosition() <= readLimit()`.
 Violating this invariant (e.g., reading past `readLimit()`) throws `BufferUnderflowException` or `BufferOverflowException`.
+Absolute reads such as `readLong(offset)` are bounded by `writeLimit()`.
+For an elastic `Bytes`, `writeLimit()` defaults to the maximum capacity, so an absolute read is also bounded by
+`realCapacity()`: it throws `BufferUnderflowException` beyond the allocated memory and does not grow the buffer.
 
 .Example: Cursor Manipulation
 [source,java]

@@ -38,6 +38,7 @@ public class PointerBytesStore extends NativeBytesStore<Void> {
 
     /**
      * Returns a new VanillaBytes for writing to this PointerBytesStore.
+     * The write limit of the view is the capacity given to {@link #set(long, long)}.
      *
      * @return a new VanillaBytes
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
@@ -47,7 +48,7 @@ public class PointerBytesStore extends NativeBytesStore<Void> {
     @Override
     public VanillaBytes<Void> bytesForWrite()
             throws IllegalStateException {
-        return new VanillaBytes<>(this, 0, Bytes.MAX_CAPACITY);
+        return new VanillaBytes<>(this, 0, capacity());
     }
 
     /**

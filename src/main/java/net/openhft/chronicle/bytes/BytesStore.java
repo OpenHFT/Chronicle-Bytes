@@ -92,8 +92,9 @@ public interface BytesStore<B extends BytesStore<B, U>, U>
      *
      * @param o         the object that contains the fields
      * @param groupName the group name of the fields
-     * @param padding   the padding to be used
+     * @param padding   the number of bytes to skip at the start of the group, from 0 to the group length
      * @return a BytesStore which points to the fields
+     * @throws IllegalArgumentException if {@code padding} is negative or greater than the group length
      */
     static <T> BytesStore<?, T> forFields(Object o, String groupName, int padding) {
         return HeapBytesStore.forFields(o, groupName, padding);
@@ -407,10 +408,11 @@ public interface BytesStore<B extends BytesStore<B, U>, U>
 
     /**
      * Returns {@code true} if {@code bufferSize} bytes from {@code offset} fall
-     * entirely within the valid range.
+     * entirely within the valid range. A negative {@code bufferSize} returns {@code false}, as does any range whose
+     * end would pass {@link Long#MAX_VALUE}.
      */
     default boolean inside(@NonNegative long offset, @NonNegative long bufferSize) {
-        return start() <= offset && offset + bufferSize <= safeLimit();
+        return start() <= offset && bufferSize >= 0 && bufferSize <= safeLimit() - offset;
     }
 
     /**
@@ -835,7 +837,8 @@ public interface BytesStore<B extends BytesStore<B, U>, U>
      * @param from   the index of the first byte to be moved
      * @param to     the index where the first byte should be moved to
      * @param length the number of bytes to be moved
-     * @throws BufferUnderflowException       If there's not enough data to be moved
+     * @throws BufferUnderflowException       If {@code [from, from + length)} is not inside the memory of this store
+     * @throws BufferOverflowException        If {@code [to, to + length)} is not inside the memory of this store
      * @throws ArithmeticException            If the move would result in an index overflow
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way.
@@ -994,6 +997,8 @@ public interface BytesStore<B extends BytesStore<B, U>, U>
      * @param length the number of bytes from this BytesStore that should be compared to s
      * @param s      the String to compare to
      * @return {@code true} if the specified portion of this BytesStore is equal to s
+     * @throws BufferUnderflowException       If {@code s} has {@code length} characters and the portion lies outside
+     *                                        the bounds of this BytesStore
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way.
      */

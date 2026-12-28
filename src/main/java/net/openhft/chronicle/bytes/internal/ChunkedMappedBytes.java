@@ -295,7 +295,7 @@ public class ChunkedMappedBytes extends CommonMappedBytes {
         final long check = adding >= 0 ? offset : offset + adding;
 
         BytesStore<?, ?> bytesStore = this.bytesStore;
-        if (!bytesStore.inside(check, adding)) {
+        if (!bytesStore.inside(check, adding >= 0 ? adding : -adding)) {
             acquireNextByteStore0(offset, false);
             super.readCheckOffset(offset, adding, given);
             //! Acquiring the chunk for an offset cannot make a range fit when the mapping has no overlap or the range is
@@ -486,7 +486,7 @@ public class ChunkedMappedBytes extends CommonMappedBytes {
         if (readPosition + bytesToSkip > readLimit()) throw new BufferUnderflowException();
         long check = bytesToSkip >= 0 ? this.readPosition : this.readPosition + bytesToSkip;
         BytesStore<?, ?> bytesStore = this.bytesStore;
-        if (bytesToSkip != (int) bytesToSkip || !bytesStore.inside(readPosition, (int) bytesToSkip)) {
+        if (bytesToSkip != (int) bytesToSkip || !bytesStore.inside(check, Math.abs(bytesToSkip))) {
             acquireNextByteStore0(check, false);
         }
         this.readPosition += bytesToSkip;

@@ -184,6 +184,14 @@ public class NativeBytes<U>
         }
     }
 
+    @Override
+    protected void readCheckOffset(@NonNegative long offset, long adding, boolean given)
+            throws BufferUnderflowException, ClosedIllegalStateException, ThreadingIllegalStateException {
+        super.readCheckOffset(offset, adding, given);
+        if (given)
+            readCheckAllocated(offset, adding);
+    }
+
     @NotNull
     private DecoratedBufferOverflowException newDBOE(long writeEnd) {
         return new DecoratedBufferOverflowException("Write cannot grow Bytes to " + writeEnd + ", capacity: " + capacity);
@@ -228,6 +236,9 @@ public class NativeBytes<U>
 
     @Override
     public boolean isEqual(@NonNegative long start, @NonNegative long length, String s) {
+        if (s == null || s.length() != length)
+            return false;
+        readCheckOffset(start, length, true);
         return bytesStore.isEqual(start, length, s);
     }
 
