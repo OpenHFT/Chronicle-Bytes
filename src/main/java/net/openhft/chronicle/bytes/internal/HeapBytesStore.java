@@ -112,7 +112,7 @@ public class HeapBytesStore<U>
             throws BufferUnderflowException, ArithmeticException {
         if (from < 0 || to < 0) throw new IllegalArgumentException();
         if (length < 0 || (int) length != length) throw new IllegalArgumentException();
-        BytesInternal.requireMoveInside(from, to, length, capacity);
+        BytesInternal.requireMoveInside(from, to, length, realCapacity());
         throwExceptionIfReleased();
         try {
             memory.copyMemory(realUnderlyingObject, dataOffset + from, realUnderlyingObject, dataOffset + to, (int) length);

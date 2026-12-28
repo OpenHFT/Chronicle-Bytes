@@ -147,8 +147,19 @@ public abstract class AbstractBytes<U>
         if (length > writeLimit() - to)
             throw new DecoratedBufferOverflowException("move to " + to + " of " + length + " bytes exceeds writeLimit " + writeLimit());
         long start = start();
-        ensureCapacity(Math.addExact(to, length));
-        bytesStore.move(from - start, to - start, length);
+        long end = Math.addExact(to, length);
+        long fromRel = from - start;
+        long toRel = to - start;
+        long storeCap = bytesStore.realCapacity();
+        if (fromRel < 0 || fromRel > storeCap || length > storeCap - fromRel)
+            throw new BufferUnderflowException();
+        if (toRel < 0)
+            throw new IllegalArgumentException("move destination precedes store start");
+        if ((!isElastic() || bytesStore instanceof MappedBytesStore)
+                && (toRel > storeCap || length > storeCap - toRel))
+            throw new IllegalArgumentException("move range exceeds store capacity " + storeCap);
+        ensureCapacity(end);
+        bytesStore.move(fromRel, toRel, length);
     }
 
     /**

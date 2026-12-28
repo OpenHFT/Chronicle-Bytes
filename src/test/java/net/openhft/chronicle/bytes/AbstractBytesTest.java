@@ -116,6 +116,7 @@ public class AbstractBytesTest {
 
     @Test
     public void move_ValidParameters_MovesDataCorrectly() {
+        when(mockBytesStore.realCapacity()).thenReturn(100L);
         bytes.move(0, 10, 20);
         verify(mockBytesStore).move(0, 10, 20);
     }

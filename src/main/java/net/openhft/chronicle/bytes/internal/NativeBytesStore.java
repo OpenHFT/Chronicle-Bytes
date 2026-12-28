@@ -250,7 +250,8 @@ public class NativeBytesStore<U>
     public void move(@NonNegative long from, @NonNegative long to, @NonNegative long length)
             throws BufferUnderflowException, ClosedIllegalStateException {
         if (from < 0 || to < 0 || length < 0) throw new IllegalArgumentException();
-        BytesInternal.requireMoveInside(from, to, length, limit - start());
+        if (length == 0) return;
+        BytesInternal.requireMoveInside(from, to, length, Math.min(limit - start(), realCapacity()));
         long addr = this.address;
         if (addr == 0) throwException(null);
         memoryCopyMemory(addr + from, addr + to, length);
