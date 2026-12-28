@@ -247,6 +247,8 @@ public interface Compression {
             throw new IllegalArgumentException("maxOutputBytes must be non-negative: " + maxOutputBytes);
         }
         long savedWritePos = to.writePosition();
+        boolean failed = true;
+        Throwable primary = null;
         try (InputStream input = decompressingStream(from.inputStream())) {
             byte[] buf = new byte[512];
             long total = 0L;
@@ -257,12 +259,25 @@ public interface Compression {
                 }
                 to.write(buf, 0, len);
             }
+            failed = false;
         } catch (IOException e) {
-            to.writePosition(savedWritePos);
-            throw new IORuntimeException(e);
-        } catch (RuntimeException e) {
-            to.writePosition(savedWritePos);
-            throw e;
+            IORuntimeException wrapped = new IORuntimeException(e);
+            primary = wrapped;
+            throw wrapped;
+        } catch (Throwable t) {
+            primary = t;
+            throw t;
+        } finally {
+            if (failed) {
+                try {
+                    to.writePosition(savedWritePos);
+                } catch (Throwable rollbackFailure) {
+                    if (primary != null && primary != rollbackFailure)
+                        primary.addSuppressed(rollbackFailure);
+                    else if (primary == null)
+                        throw rollbackFailure;
+                }
+            }
         }
     }
 
