@@ -3,6 +3,7 @@
  */
 package net.openhft.chronicle.bytes;
 
+import net.openhft.chronicle.bytes.domestic.ReentrantFileLock;
 import net.openhft.chronicle.bytes.internal.BytesInternal;
 import net.openhft.chronicle.bytes.internal.CanonicalPathUtil;
 import net.openhft.chronicle.bytes.internal.ChunkedMappedFile;
@@ -265,7 +266,7 @@ public abstract class MappedFile extends AbstractCloseableReferenceCounted {
      * @return A new MappedFile instance.
      * @throws IOException If an I/O error occurs.
      */
-    @SuppressWarnings("java:S2095")
+    @SuppressWarnings({"java:S2095", "try"})
     @NotNull
     public static MappedFile mappedFile(@NotNull final File file,
                                         @NonNegative final long capacity,
@@ -274,10 +275,54 @@ public abstract class MappedFile extends AbstractCloseableReferenceCounted {
                                         final boolean readOnly)
             throws IOException {
         final RandomAccessFile raf = new CleaningRandomAccessFile(file, readOnly ? "r" : "rw");
-        // Windows throws an exception when setting the length when you reopen
-        if (raf.length() < capacity)
-            raf.setLength(OS.mapAlign(capacity, PageUtil.getPageSize(file.getAbsolutePath())));
-        return new ChunkedMappedFile(file, raf, chunkSize, overlapSize, capacity, readOnly);
+        boolean failed = true;
+        Throwable primary = null;
+        try {
+            final MappedFile mappedFile;
+            if (raf.length() < capacity) {
+                if (readOnly)
+                    throw new IOException("Cannot extend a read-only file " + file);
+                final int pageSize = PageUtil.getPageSize(file.getAbsolutePath());
+                final long required = OS.mapAlign(capacity, pageSize);
+                // Match the canonical monitor and process lock used by chunk growth.
+                synchronized (CanonicalPathUtil.of(file)) {
+                    if (raf.length() < required) {
+                        Jvm.doNotCloseOnInterrupt(MappedFile.class, raf.getChannel());
+                        try (FileLock ignore = ReentrantFileLock.lock(file, raf.getChannel())) {
+                            if (raf.length() < required)
+                                raf.setLength(required);
+                        }
+                    }
+                }
+                mappedFile = new ChunkedMappedFile(file, raf, chunkSize, overlapSize, pageSize, capacity, readOnly);
+            } else {
+                mappedFile = new ChunkedMappedFile(file, raf, chunkSize, overlapSize, capacity, readOnly);
+            }
+            failed = false;
+            return mappedFile;
+        } catch (Throwable failure) {
+            primary = failure;
+            throw failure;
+        } finally {
+            if (failed)
+                closeOnFailure(raf, primary);
+        }
+    }
+
+    static void closeOnFailure(@NotNull final java.io.Closeable closeable, @Nullable final Throwable primary)
+            throws IOException {
+        try {
+            closeable.close();
+        } catch (Throwable closeFailure) {
+            if (primary != null) {
+                if (primary != closeFailure)
+                    primary.addSuppressed(closeFailure);
+            } else if (closeFailure instanceof IOException) {
+                throw (IOException) closeFailure;
+            } else {
+                throw Jvm.rethrow(closeFailure);
+            }
+        }
     }
 
     /**
