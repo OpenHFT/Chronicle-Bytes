@@ -196,6 +196,9 @@ public class SingleMappedBytes extends CommonMappedBytes {
         if (isClosed())
             throwExceptionIfClosed();
 
+        throwExceptionIfReleased();
+        if (readRemaining() < Integer.BYTES || readPosition > realCapacity() - Integer.BYTES)
+            throw new BufferUnderflowException();
         @Nullable final MappedBytesStore bytesStore = (MappedBytesStore) (BytesStore<?, Void>) this.bytesStore;
         long address = bytesStore.address + bytesStore.translate(readPosition);
         final Memory memory = bytesStore.memoryOrThrow();
