@@ -144,10 +144,10 @@ public abstract class AbstractBytes<U>
         if (from < 0 || to < 0 || length < 0) throw new IllegalArgumentException();
         if (length == 0) return;
         assert DISABLE_SINGLE_THREADED_CHECK || threadSafetyCheck(true);
-        if (length > writeLimit() - to)
+        long end = Math.addExact(to, length);
+        if (end > writeLimit())
             throw new DecoratedBufferOverflowException("move to " + to + " of " + length + " bytes exceeds writeLimit " + writeLimit());
         long start = start();
-        long end = Math.addExact(to, length);
         long fromRel = from - start;
         long toRel = to - start;
         long storeCap = bytesStore.realCapacity();

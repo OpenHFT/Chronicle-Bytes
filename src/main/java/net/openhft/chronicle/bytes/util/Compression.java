@@ -63,6 +63,12 @@ public interface Compression {
     }
 
     /**
+     * Default maximum number of uncompressed bytes allowed by bounded decompression helpers,
+     * configurable via {@code -Dbytes.maxDecompressedBytes}.
+     */
+    long DEFAULT_MAX_DECOMPRESSED_BYTES = Math.max(1L, Jvm.getLong("bytes.maxDecompressedBytes", 64L << 20));
+
+    /**
      * Decompresses data using the named algorithm. Supported names are {@code "binary"},
      * {@code "!binary"}, {@code "lzw"}, and {@code "gzip"}.
      * For {@code "binary"} and {@code "!binary"}, the copy requires space for all remaining input
@@ -80,12 +86,6 @@ public interface Compression {
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way
      */
-    /**
-     * Default maximum number of uncompressed bytes allowed by bounded decompression helpers,
-     * configurable via {@code -Dbytes.maxDecompressedBytes}.
-     */
-    long DEFAULT_MAX_DECOMPRESSED_BYTES = Math.max(1L, Jvm.getLong("bytes.maxDecompressedBytes", 64L << 20));
-
     static void uncompress(@NotNull CharSequence cs, @NotNull BytesIn<?> from, @NotNull BytesOut<?> to)
             throws IORuntimeException, IllegalArgumentException, IllegalStateException, BufferOverflowException {
         uncompress(cs, from, to, DEFAULT_MAX_DECOMPRESSED_BYTES);
