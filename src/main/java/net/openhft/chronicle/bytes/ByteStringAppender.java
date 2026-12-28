@@ -133,7 +133,7 @@ public interface ByteStringAppender<B extends ByteStringAppender<B>> extends Str
      * Appends a string representation of the first argument in the radix specified by the second argument.
      *
      * @param value the number to append
-     * @param base  the radix that the specified value should be converted to before append
+     * @param base  radix from 2 to 36 inclusive
      * @return this
      * @throws BufferOverflowException        If the relative append operation exceeds the underlying buffer's capacity
      * @throws IllegalArgumentException       If the specified arguments are illegal
@@ -269,13 +269,14 @@ public interface ByteStringAppender<B extends ByteStringAppender<B>> extends Str
      * Appends a double in decimal notation to a specific number of decimal places. Trailing zeros are not truncated.
      * <p>
      * If the number would normally be printed with more decimal places, the number is rounded.
+     * Non-finite values and precisions above 18 use the ordinary {@link #append(double)} spelling.
      *
      * @param d             to append
      * @param decimalPlaces to always produce
      * @return this
      * @throws BufferOverflowException        If the capacity of the underlying buffer was exceeded
      * @throws IORuntimeException             If an error occurred while attempting to resize the underlying buffer
-     * @throws IllegalArgumentException       If the decimalPlaces is negative or too large
+     * @throws IllegalArgumentException       If the number of decimal places is negative
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way.
      */

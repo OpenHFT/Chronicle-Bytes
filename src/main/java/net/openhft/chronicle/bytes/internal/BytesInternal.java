@@ -2106,6 +2106,8 @@ enum BytesInternal {
 
     public static void append(@NotNull ByteStringAppender out, long num, int base)
             throws IllegalArgumentException, BufferOverflowException, ClosedIllegalStateException, IndexOutOfBoundsException, ThreadingIllegalStateException {
+        if (base < Character.MIN_RADIX || base > Character.MAX_RADIX)
+            throw new IllegalArgumentException("Radix outside [2, 36]: " + base);
         if (num < 0) {
             if (num == Long.MIN_VALUE) {
                 if (base == 10)
@@ -2153,6 +2155,9 @@ enum BytesInternal {
 
     public static void appendBase16(@NotNull ByteStringAppender out, long num, int minDigits)
             throws IllegalArgumentException, BufferOverflowException, ClosedIllegalStateException {
+        // Only the final 16 hexadecimal digits can contain bits from the long.
+        for (; minDigits > 16; minDigits--)
+            out.rawWriteByte((byte) '0');
         int digits = 16 - Long.numberOfLeadingZeros(num) / 4;
         digits = Math.max(minDigits, digits);
         int shift = Math.max(4, digits << 2);
@@ -2179,7 +2184,7 @@ enum BytesInternal {
             if (num == Long.MIN_VALUE) {
                 out.rawWriteByte((byte) '-');
                 numberBuffer = MIN_VALUE_TEXT;
-                endIndex = 1;
+                endIndex = 1; // The first byte already supplied the minus sign.
             } else {
                 out.rawWriteByte((byte) '-');
                 num = -num;
@@ -2574,8 +2579,8 @@ enum BytesInternal {
         if (decimalPlaces < 0)
             throw new IllegalArgumentException("Number of decimal places cannot be negative");
 
-        // For up to 18 decimal places, use fast path
-        if (decimalPlaces > 18) {
+        // Only finite values can use the fixed-precision paths below.
+        if (decimalPlaces > 18 || !Double.isFinite(d)) {
             bytesStringAppender.append(d);
             return;
         }
