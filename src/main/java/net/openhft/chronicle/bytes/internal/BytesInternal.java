@@ -2279,6 +2279,8 @@ enum BytesInternal {
             append(out, offset, num, width);
             return;
         }
+        if ((long) decimalPlaces + 2L > width)
+            throw new IllegalArgumentException("Value do not fit in " + width + " digits");
 
         boolean negative = num < 0;
         byte[] numberBuffer;
