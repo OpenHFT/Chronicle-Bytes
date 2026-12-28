@@ -1105,6 +1105,10 @@ public interface StreamingDataOutput<S extends StreamingDataOutput<S>> extends S
     /**
      * Writes the given Histogram object into this Bytes object.
      *
+     * The record retains the complete physical bucket range and the original sample counters,
+     * including overflow-only histograms with zero buckets.
+     *
+     * @throws IllegalArgumentException if the histogram has an invalid fraction-bit count
      * @param histogram The Histogram object to be written.
      * @throws BufferOverflowException        If there is not enough space in this Bytes object to store the Histogram.
      * @throws ClosedIllegalStateException    If the resource has been released or closed.

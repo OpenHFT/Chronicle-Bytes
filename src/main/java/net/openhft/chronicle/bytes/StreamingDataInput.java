@@ -1028,9 +1028,11 @@ public interface StreamingDataInput<S extends StreamingDataInput<S>> extends Str
             throws ClosedIllegalStateException;
 
     /**
-     * Reads data from the input stream into the provided Histogram.
+     * Restores all recorded histogram buckets, including any beyond an older writer's declared range.
+     * The stored bucket count sets the exact sampling boundary in the destination.
      *
      * @param histogram the Histogram to fill with data
+     * @throws IllegalArgumentException if the header cannot describe the recorded buckets
      * @throws BufferUnderflowException    If there's not enough data to read
      * @throws ClosedIllegalStateException If the resource has been released or closed.
      * @throws ArithmeticException         If the number format is invalid

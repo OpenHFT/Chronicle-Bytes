@@ -4081,26 +4081,39 @@ enum BytesInternal {
         long overRange = in.readStopBit();
         long totalCount = in.readStopBit();
         long floor = in.readStopBit();
-        histogram.init(powersOf2, fractionBits, overRange, totalCount, floor);
         int length = Maths.toUInt31(in.readStopBit());
-        int[] ints = histogram.sampleCount();
+        // Released writers could retain a larger array after importing a smaller histogram.
+        // A canonical header covers all stored bins, including a partially filled final power.
+        if (fractionBits > 30
+                || powersOf2 > 1 + ((length - 1) >> fractionBits))
+            throw new IllegalArgumentException("Invalid histogram range: powersOf2=" + powersOf2
+                    + ", fractionBits=" + fractionBits + ", buckets=" + length);
+        if (length > in.readRemaining())
+            throw new BufferUnderflowException();
+
+        int[] counts = new int[length];
         for (int i = 0; i < length; i++)
-            ints[i] = Maths.toUInt31(in.readStopBit());
+            counts[i] = Maths.toUInt31(in.readStopBit());
+        histogram.initFromSamples(fractionBits, overRange, totalCount, floor, counts);
     }
 
     public static void writeHistogram(@NotNull StreamingDataOutput out, @NotNull Histogram histogram)
             throws BufferOverflowException, ClosedIllegalStateException {
         requireNonNull(histogram);
         throwExceptionIfReleased(out);
-        out.writeStopBit(histogram.powersOf2());
-        out.writeStopBit(histogram.fractionBits());
+        int[] counts = histogram.sampleCount();
+        int fractionBits = histogram.fractionBits();
+        if (fractionBits < 0 || fractionBits > 30)
+            throw new IllegalArgumentException("Invalid histogram range: fractionBits=" + fractionBits + ", buckets=" + counts.length);
+        // Size a fresh legacy reader for every count. The length field carries the exact sampling range.
+        out.writeStopBit(1 + ((counts.length - 1) >> fractionBits));
+        out.writeStopBit(fractionBits);
         out.writeStopBit(histogram.overRange());
         out.writeStopBit(histogram.totalCount());
         out.writeStopBit(histogram.floor());
-        int[] ints = histogram.sampleCount();
-        out.writeStopBit(ints.length);
-        for (int i : ints)
-            out.writeStopBit(i);
+        out.writeStopBit(counts.length);
+        for (int count : counts)
+            out.writeStopBit(count);
     }
 
     public static ByteBuffer asByteBuffer(@NotNull BytesStore<?, ?> bytesStore)
