@@ -83,15 +83,19 @@ public class SimpleDecimaliser implements Decimaliser {
 
         // Initialize the factor used to scale the input value.
         long factor = 1;
+        boolean correcting = false;
         // Iterate through the exponents to find a precise representation.
         for (int exponent = 0; exponent <= LARGEST_EXPONENT_IN_LONG; exponent++) {
             // Scale and round the value.
             long mantissa = Math.round(absValue * (double) factor);
-            // Check if the scaled and rounded value matches the original.
-            if ((float) mantissa / factor == absValue) {
-                // Append the representation to the decimal appender.
-                decimalAppender.append(sign, mantissa, exponent);
-                return true;
+            // Keep the existing spelling when its decimal value reads back to the input.
+            if (correcting || (float) mantissa / factor == absValue) {
+                if ((float) ((double) mantissa / factor) == absValue) {
+                    decimalAppender.append(sign, mantissa, exponent);
+                    return true;
+                }
+                // The old spelling loses precision. Look for more decimal places.
+                correcting = true;
             }
             if (mantissa >= MANTISSA_LIMIT)
                 return false;
