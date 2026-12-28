@@ -77,9 +77,11 @@ public class TextLongReference extends AbstractReference implements LongReferenc
 
             while (true) {
                 if (bytesStore.compareAndSwapInt(valueOffset, FALSE, TRUE)) {
-                    long t = call.getAsLong();
-                    bytesStore.writeOrderedInt(valueOffset, FALSE);
-                    return t;
+                    try {
+                        return call.getAsLong();
+                    } finally {
+                        bytesStore.writeOrderedInt(valueOffset, FALSE);
+                    }
                 }
             }
         } catch (NullPointerException e) {
