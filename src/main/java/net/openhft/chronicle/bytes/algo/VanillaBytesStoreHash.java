@@ -96,7 +96,7 @@ public enum VanillaBytesStoreHash implements BytesStoreHash<BytesStore<?,?>> {
         if (length <= 8) {
             if (length == 0)
                 return 0;
-            long l = bytes.readIncompleteLong(start);
+            long l = readIncompleteLong(bytes, start);
             return agitate(l * K0 + (l >> 32) * K1);
         }
         // use two hashes so that when they are combined the 64-bit hash is more random.
@@ -140,13 +140,13 @@ public enum VanillaBytesStoreHash implements BytesStoreHash<BytesStore<?,?>> {
             }
 
             long addrI = start + i;
-            long l0 = bytes.readIncompleteLong(addrI);
+            long l0 = readIncompleteLong(bytes, addrI);
             int l0a = (int) (l0 >> 32);
-            long l1 = bytes.readIncompleteLong(addrI + 8);
+            long l1 = readIncompleteLong(bytes, addrI + 8);
             int l1a = (int) (l1 >> 32);
-            long l2 = bytes.readIncompleteLong(addrI + 16);
+            long l2 = readIncompleteLong(bytes, addrI + 16);
             int l2a = (int) (l2 >> 32);
-            long l3 = bytes.readIncompleteLong(addrI + 24);
+            long l3 = readIncompleteLong(bytes, addrI + 24);
             int l3a = (int) (l3 >> 32);
 
             h0 += (l0 + l1a - l2a) * M0;
@@ -156,5 +156,10 @@ public enum VanillaBytesStoreHash implements BytesStoreHash<BytesStore<?,?>> {
         }
         return agitate(h0) ^ agitate(h1)
                 ^ agitate(h2) ^ agitate(h3);
+    }
+
+    private static long readIncompleteLong(BytesStore<?, ?> bytes, long offset) {
+        // Hash compatibility requires a signed four-byte tail, unlike the public zero-padded reader.
+        return bytes.readLimit() - offset == 4 ? bytes.readInt(offset) : bytes.readIncompleteLong(offset);
     }
 }
