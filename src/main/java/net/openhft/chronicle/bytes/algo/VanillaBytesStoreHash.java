@@ -84,19 +84,22 @@ public enum VanillaBytesStoreHash implements BytesStoreHash<BytesStore<?,?>> {
      * Computes a 64-bit hash value for the given BytesStore.
      *
      * @param bytes  The {@link BytesStore} to compute the hash for.
-     * @param length The number of bytes to process.
+     * @param length The number of bytes to process, starting at the read position. Only these bytes affect the result.
      * @return A 64-bit hash value.
-     * @throws BufferUnderflowException If there is not enough data.
+     * @throws BufferUnderflowException If {@code length} is negative or the range extends past the underlying store.
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way
      */
     @Override
     public long applyAsLong(BytesStore<?, ?> bytes, @NonNegative long length) throws IllegalStateException, BufferUnderflowException {
         long start = bytes.readPosition();
+        if (length < 0 || start < 0 || length > Long.MAX_VALUE - start
+                || !bytes.bytesStore().inside(start, length))
+            throw new BufferUnderflowException();
         if (length <= 8) {
             if (length == 0)
                 return 0;
-            long l = readIncompleteLong(bytes, start);
+            long l = readIncompleteLong(bytes, start, length);
             return agitate(l * K0 + (l >> 32) * K1);
         }
         // use two hashes so that when they are combined the 64-bit hash is more random.
@@ -140,13 +143,13 @@ public enum VanillaBytesStoreHash implements BytesStoreHash<BytesStore<?,?>> {
             }
 
             long addrI = start + i;
-            long l0 = readIncompleteLong(bytes, addrI);
+            long l0 = readIncompleteLong(bytes, addrI, left);
             int l0a = (int) (l0 >> 32);
-            long l1 = readIncompleteLong(bytes, addrI + 8);
+            long l1 = readIncompleteLong(bytes, addrI + 8, left - 8);
             int l1a = (int) (l1 >> 32);
-            long l2 = readIncompleteLong(bytes, addrI + 16);
+            long l2 = readIncompleteLong(bytes, addrI + 16, left - 16);
             int l2a = (int) (l2 >> 32);
-            long l3 = readIncompleteLong(bytes, addrI + 24);
+            long l3 = readIncompleteLong(bytes, addrI + 24, left - 24);
             int l3a = (int) (l3 >> 32);
 
             h0 += (l0 + l1a - l2a) * M0;
@@ -158,8 +161,20 @@ public enum VanillaBytesStoreHash implements BytesStoreHash<BytesStore<?,?>> {
                 ^ agitate(h2) ^ agitate(h3);
     }
 
-    private static long readIncompleteLong(BytesStore<?, ?> bytes, long offset) {
-        // Hash compatibility requires a signed four-byte tail, unlike the public zero-padded reader.
-        return bytes.readLimit() - offset == 4 ? bytes.readInt(offset) : bytes.readIncompleteLong(offset);
+    /**
+     * Reads at most {@code len} bytes at {@code offset} as a little-endian long, ignoring any bytes after them.
+     * Retains the signed four-byte tail used by the heap hash.
+     */
+    private static long readIncompleteLong(BytesStore<?, ?> bytes, long offset, long len) {
+        if (len >= 8)
+            return bytes.readLong(offset);
+        if (len <= 0)
+            return 0;
+        if (len == 4)
+            return bytes.readInt(offset);
+        long l = 0;
+        for (int i = 0; i < len; i++)
+            l |= (long) bytes.readUnsignedByte(offset + i) << (i * 8);
+        return l;
     }
 }
