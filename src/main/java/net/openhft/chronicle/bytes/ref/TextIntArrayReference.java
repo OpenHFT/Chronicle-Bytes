@@ -85,8 +85,8 @@ public class TextIntArrayReference extends AbstractReference implements Byteable
      */
     public static long peakLength(@NotNull BytesStore<?, ?> bytes, @NonNegative long offset)
             throws IllegalStateException {
-        //todo check this, I think there could be a bug here
-        return (bytes.parseLong(offset + CAPACITY) * VALUE_SIZE) - SEP.length
+        long capacity = bytes.parseLong(offset + CAPACITY);
+        return capacity * VALUE_SIZE - (capacity > 0 ? SEP.length : 0)
                 + VALUES + SECTION4.length;
     }
 
@@ -104,13 +104,17 @@ public class TextIntArrayReference extends AbstractReference implements Byteable
     private void setUsed(long used)
             throws IllegalStateException, IllegalArgumentException {
         try {
-            bytesStore.append(VALUES + offset, used, DIGITS);
+            bytesStore.append(USED + offset, used, DIGITS);
         } catch (NullPointerException e) {
             throwExceptionIfClosed();
             throw e;
         }
     }
 
+    /**
+     * Raises the {@code used} metadata field to {@code usedAtLeast} without modifying array elements;
+     * smaller values leave it unchanged.
+     */
     @Override
     public void setMaxUsed(long usedAtLeast)
             throws IllegalStateException {
@@ -229,12 +233,16 @@ public class TextIntArrayReference extends AbstractReference implements Byteable
         return bytesStore == null;
     }
 
+    /**
+     * Releases the backing-store reservation and clears this binding without closing the reference,
+     * so it can be rebound.
+     */
     @Override
     public void reset()
             throws IllegalStateException {
         throwExceptionIfClosedInSetter();
 
-        bytesStore = null;
+        releaseBytesStore();
         offset = 0;
         length = 0;
     }
@@ -275,6 +283,7 @@ public class TextIntArrayReference extends AbstractReference implements Byteable
      */
     @Override
     public long sizeInBytes(@NonNegative long capacity) {
-        return (capacity * VALUE_SIZE) + VALUES + SECTION3.length - SEP.length;
+        return capacity * VALUE_SIZE + VALUES + SECTION4.length
+                - (capacity > 0 ? SEP.length : 0);
     }
 }

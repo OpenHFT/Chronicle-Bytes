@@ -5,6 +5,7 @@ package net.openhft.chronicle.bytes;
 
 import net.openhft.chronicle.bytes.internal.BytesInternal;
 import net.openhft.chronicle.bytes.internal.NativeBytesStore;
+import net.openhft.chronicle.bytes.internal.ReferenceCountedUtil;
 import net.openhft.chronicle.core.*;
 import net.openhft.chronicle.core.annotation.Java9;
 import net.openhft.chronicle.core.annotation.NonNegative;
@@ -93,7 +94,7 @@ public class VanillaBytes<U>
     @Java9
     private static boolean isEqual0(byte[] bytes, byte coder, @NotNull NativeBytesStore bs, long address) {
 
-        @Nullable Memory memory = bs.memory;
+        final Memory memory = bs.memoryOrThrow();
 
         if (coder == 0) {
             int i = 0;
@@ -121,7 +122,7 @@ public class VanillaBytes<U>
 
     private static boolean isEqual0(char[] chars, @NotNull NativeBytesStore bs, long address) {
 
-        @Nullable Memory memory = bs.memory;
+        final Memory memory = bs.memoryOrThrow();
         int i = 0;
         for (; i < chars.length - 3; i += 4) {
             int b = memory.readInt(address + i);
@@ -230,6 +231,7 @@ public class VanillaBytes<U>
 
     @Override
     public boolean isEqual(@Nullable String other) {
+        throwExceptionIfReleased();
         if (other == null || other.length() != readRemaining()) return false;
         ReportUnoptimised.reportOnce();
 
@@ -588,6 +590,8 @@ public class VanillaBytes<U>
     public boolean equalBytes(@NotNull BytesStore<?, ?> bytesStore, long length)
             throws BufferUnderflowException, ClosedIllegalStateException {
         requireNonNull(bytesStore);
+        throwExceptionIfReleased();
+        ReferenceCountedUtil.throwExceptionIfReleased(bytesStore);
         ReportUnoptimised.reportOnce();
         if (length < 0) throw new IllegalArgumentException();
 
@@ -600,21 +604,23 @@ public class VanillaBytes<U>
                 BytesInternal.insideCurrentStore(bytesStore, bytesStore.readPosition(), length)) {
             @NotNull VanillaBytes<U> b2 = uncheckedCast(bytesStore);
             @NotNull NativeBytesStore nbs0 = (NativeBytesStore) this.bytesStore;
-            @Nullable NativeBytesStore nbs2 = (NativeBytesStore) b2.bytesStore();
+            @NotNull NativeBytesStore nbs2 = (NativeBytesStore) b2.bytesStore();
+            final Memory left = nbs0.memoryOrThrow();
+            final Memory right = nbs2.memoryOrThrow();
             long i = 0;
             for (; i < length - 7; i += 8) {
                 long addr0 = nbs0.address + readPosition() - nbs0.start() + i;
                 long addr2 = nbs2.address + b2.readPosition() - nbs2.start() + i;
-                long l0 = nbs0.memory.readLong(addr0);
-                long l2 = nbs2.memory.readLong(addr2);
+                long l0 = left.readLong(addr0);
+                long l2 = right.readLong(addr2);
                 if (l0 != l2)
                     return false;
             }
             for (; i < length; i++) {
                 long offset2 = readPosition() + i - nbs0.start();
                 long offset21 = b2.readPosition() + i - nbs2.start();
-                byte b0 = nbs0.memory.readByte(nbs0.address + offset2);
-                byte b1 = nbs2.memory.readByte(nbs2.address + offset21);
+                byte b0 = left.readByte(nbs0.address + offset2);
+                byte b1 = right.readByte(nbs2.address + offset21);
                 if (b0 != b1)
                     return false;
             }
@@ -647,7 +653,11 @@ public class VanillaBytes<U>
         // the below cast is safe as should only be called from net.openhft.chronicle.bytes.AbstractBytes.byteCheckSum(long, long)
         @Nullable final NativeBytesStore bytesStore = (NativeBytesStore) bytesStore();
         @Nullable final Memory memory = bytesStore.memory;
-        assert memory != null;
+        if (memory == null) {
+            // released: report it as such rather than an AssertionError (-ea) or NullPointerException (-da)
+            bytesStore.throwExceptionIfReleased();
+            throw new NullPointerException("bytesStore.memory");
+        }
         final long addr = bytesStore.addressForRead(start);
         int i = 0;
         final int len = end - start;
