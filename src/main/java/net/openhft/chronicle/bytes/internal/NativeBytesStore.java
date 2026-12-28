@@ -703,9 +703,17 @@ public class NativeBytesStore<U>
         requireNonNull(s);
         requireNonNegative(start);
         requireNonNegative(length);
+        if (start > s.length() - length)
+            throw new IndexOutOfBoundsException();
+        long size = (long) BytesUtil.stopBitLength(length) + length;
+        if (position < start() || position > realCapacity() - size)
+            throw new BufferOverflowException();
         position = BytesUtil.writeStopBit(this, position, length);
         memoryOrThrow();
-        MEMORY.copy8bit(s, start, length, addressForWrite(position));
+        if (BytesInternal.isLatin1(s, start, length))
+            MEMORY.copy8bit(s, start, length, addressForWrite(position));
+        else
+            BytesInternal.append8bit(position, this, s, start, length);
         return position + length;
     }
 
