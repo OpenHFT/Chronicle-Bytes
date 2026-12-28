@@ -29,6 +29,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static net.openhft.chronicle.core.UnsafeMemory.MEMORY;
 import static net.openhft.chronicle.core.io.IOTools.*;
@@ -51,6 +52,8 @@ public enum BytesUtil {
      * Cache for results of {@link #isTriviallyCopyable0(Class)}.
      */
     private static final ClassLocal<int[]> TRIVIALLY_COPYABLE = ClassLocal.withInitial(BytesUtil::isTriviallyCopyable0);
+
+    private static final AtomicBoolean TRIVIALLY_COPYABLE_FALLBACK_WARNED = new AtomicBoolean();
 
     /**
      * The current user's name, retrieved from system properties, default is "unknown" if not set.
@@ -101,7 +104,7 @@ public enum BytesUtil {
      */
     public static boolean isTriviallyCopyable(@NotNull Class<?> clazz) {
         final int[] ints = TRIVIALLY_COPYABLE.get(clazz);
-        return ints[1] > 0;
+        return ints.length == 1 || (ints.length > 1 && ints[1] > 0);
     }
 
     /**
@@ -110,13 +113,38 @@ public enum BytesUtil {
      */
     static int[] isTriviallyCopyable0(@NotNull Class<?> clazz) {
         if (clazz.isArray()) {
-            Class<?>componentType = clazz.getComponentType();
-            if (componentType.isPrimitive())
-                return new int[]{MEMORY.arrayBaseOffset(clazz)};
+            Class<?> componentType = clazz.getComponentType();
+            if (componentType.isPrimitive()) {
+                try {
+                    return new int[]{MEMORY.arrayBaseOffset(clazz)};
+                } catch (UnsupportedOperationException e) {
+                    warnTriviallyCopyableFallbackOnce(clazz, e);
+                    return NO_INTS;
+                }
+            }
             return NO_INTS;
         }
-        List<Field> fields = BytesFieldInfo.fields(clazz);
-        return calculateMinMax(fields);
+        try {
+            List<Field> fields = BytesFieldInfo.fields(clazz);
+            return calculateMinMax(fields);
+        } catch (UnsupportedOperationException e) {
+            warnTriviallyCopyableFallbackOnce(clazz, e);
+            return NO_INTS;
+        }
+    }
+
+    static void warnTriviallyCopyableFallbackOnce(@NotNull Class<?> clazz, @NotNull UnsupportedOperationException cause) {
+        if (TRIVIALLY_COPYABLE_FALLBACK_WARNED.compareAndSet(false, true)) {
+            Jvm.warn().on(BytesUtil.class,
+                    "TriviallyCopyable unavailable because sun.misc.Unsafe memory access is denied "
+                            + "(first seen for " + clazz.getName() + "); falling back to non-trivial marshalling. "
+                            + "Migrate TriviallyCopyable DTOs to BytesMarshallable.",
+                    cause);
+        }
+    }
+
+    static void resetTriviallyCopyableFallbackWarningForTest() {
+        TRIVIALLY_COPYABLE_FALLBACK_WARNED.set(false);
     }
 
     /**
@@ -172,15 +200,23 @@ public enum BytesUtil {
     /**
      * Offset of the first trivially copyable byte within {@code clazz}.
      */
-    public static int triviallyCopyableStart(Class<?>clazz) {
-        return triviallyCopyableRange(clazz)[0];
+    public static int triviallyCopyableStart(Class<?> clazz) {
+        final int[] startEnd = triviallyCopyableRange(clazz);
+        if (startEnd.length == 0)
+            throw new UnsupportedOperationException(
+                    clazz.getName() + " is not trivially copyable (or Unsafe objectFieldOffset is unavailable)");
+        return startEnd[0];
     }
 
     /**
      * Length in bytes of the trivially copyable region of {@code clazz}.
      */
-    public static int triviallyCopyableLength(Class<?>clazz) {
+    public static int triviallyCopyableLength(Class<?> clazz) {
         final int[] startEnd = triviallyCopyableRange(clazz);
+        if (startEnd.length < 2)
+            throw new UnsupportedOperationException(
+                    clazz.getName() + " does not have a fixed trivially copyable length" +
+                            " (or Unsafe objectFieldOffset is unavailable)");
         return startEnd[1] - startEnd[0];
     }
 

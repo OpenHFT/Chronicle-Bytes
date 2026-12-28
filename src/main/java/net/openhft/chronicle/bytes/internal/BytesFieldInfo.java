@@ -63,7 +63,13 @@ public class BytesFieldInfo {
                 FieldGroup fieldGroup = Jvm.findAnnotation(field, FieldGroup.class);
                 if (fieldGroup != null) {
                     prefix = fieldGroup.value();
-                    position = MEMORY.getFieldOffset(field);
+                    try {
+                        position = MEMORY.getFieldOffset(field);
+                    } catch (UnsupportedOperationException e) {
+                        throw new UnsupportedOperationException(
+                                "Cannot determine JVM field offset for " + aClass.getName() + "." + field.getName() +
+                                        " because Unsafe.objectFieldOffset is unavailable", e);
+                    }
                     matches = prefix.equals(prefix0);
                 }
                 size = sizeOf(field.getType());
@@ -200,13 +206,20 @@ public class BytesFieldInfo {
      * fields from {@code clazz} and its super classes ordered by memory offset.
      */
     public static List<Field> fields(Class<?> clazz) {
+        final Class<?> targetClass = clazz;
         List<Field> fields = new ArrayList<>();
         while (clazz != null && clazz != Object.class) {
             Collections.addAll(fields, clazz.getDeclaredFields());
             clazz = clazz.getSuperclass();
         }
         fields.removeIf(field -> Modifier.isStatic(field.getModifiers()));
-        fields.sort(Comparator.comparingLong(MEMORY::objectFieldOffset));
+        try {
+            fields.sort(Comparator.comparingLong(MEMORY::objectFieldOffset));
+        } catch (UnsupportedOperationException e) {
+            throw new UnsupportedOperationException(
+                    "Cannot determine JVM field layout offsets for " + targetClass.getName() +
+                            " because Unsafe.objectFieldOffset is unavailable", e);
+        }
         return fields;
     }
 }

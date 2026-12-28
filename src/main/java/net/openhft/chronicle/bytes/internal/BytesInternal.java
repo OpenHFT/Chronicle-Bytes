@@ -73,16 +73,45 @@ enum BytesInternal {
         return position + remaining;
     }
     private static final int THREAD_LOCAL_BYTES_POOL_SIZE = Jvm.getInteger("bytesInternal.bytes.instancesPerThread", 2);
+    private static final int INITIAL_SCOPED_BYTES_CAPACITY = 256;
+    private static final int MAX_RETAINED_HEAP_SCRATCH_CAPACITY =
+            Jvm.getInteger("bytesInternal.bytes.maxRetainedHeapCapacity", 64 * 1024);
     public static final ThreadLocal<ByteBuffer> BYTE_BUFFER_TL = ThreadLocal.withInitial(() -> ByteBuffer.allocateDirect(0));
     public static final ThreadLocal<ByteBuffer> BYTE_BUFFER2_TL = ThreadLocal.withInitial(() -> ByteBuffer.allocateDirect(0));
     public static final ScopedThreadLocal<Bytes<?>> BYTES_SCOPED_THREAD_LOCAL = new ScopedThreadLocal<>(
-            () -> {
-                Bytes<?> bbb = Bytes.allocateElasticDirect(256);
-                IOTools.unmonitor(bbb);
-                return bbb;
-            },
-            Bytes::clear,
+            BytesInternal::allocateScopedBytes,
+            BytesInternal::resetScopedBytes,
             THREAD_LOCAL_BYTES_POOL_SIZE);
+
+    private static Bytes<?> allocateScopedBytes() {
+        Bytes<?> bbb;
+        if (Jvm.maxDirectMemory() == 0) {
+            bbb = Bytes.allocateElasticOnHeap(INITIAL_SCOPED_BYTES_CAPACITY);
+        } else {
+            try {
+                bbb = Bytes.allocateElasticDirect(INITIAL_SCOPED_BYTES_CAPACITY);
+            } catch (UnsupportedOperationException e) {
+                bbb = Bytes.allocateElasticOnHeap(INITIAL_SCOPED_BYTES_CAPACITY);
+            }
+        }
+        IOTools.unmonitor(bbb);
+        return bbb;
+    }
+
+    private static void resetScopedBytes(Bytes<?> bytes) {
+        if (!bytes.isDirectMemory()
+                && bytes.realCapacity() > MAX_RETAINED_HEAP_SCRATCH_CAPACITY
+                && bytes instanceof OnHeapBytes) {
+            BytesStore<?, byte[]> fresh = BytesStore.wrap(new byte[INITIAL_SCOPED_BYTES_CAPACITY]);
+            IOTools.unmonitor(fresh);
+            try {
+                ((OnHeapBytes) bytes).bytesStore(fresh, 0, INITIAL_SCOPED_BYTES_CAPACITY);
+            } finally {
+                fresh.release(ReferenceOwner.INIT);
+            }
+        }
+        bytes.clear();
+    }
     public static final StringInternerBytes SI;
     static final char[] HEXADECIMAL = "0123456789abcdef".toCharArray();
     private static final String INFINITY = "Infinity";
