@@ -63,6 +63,14 @@ public
 enum BytesInternal {
 
     ; // none
+
+    /** Returns the end of a representable read window before any cursor is moved. */
+    public static long checkedReadLimit(long start, long position, long remaining) {
+        if (position < start || remaining < 0 || position > Long.MAX_VALUE - remaining)
+            throw new DecoratedBufferUnderflowException("Invalid read window: start=" + start
+                    + ", position=" + position + ", remaining=" + remaining);
+        return position + remaining;
+    }
     private static final int THREAD_LOCAL_BYTES_POOL_SIZE = Jvm.getInteger("bytesInternal.bytes.instancesPerThread", 2);
     public static final ThreadLocal<ByteBuffer> BYTE_BUFFER_TL = ThreadLocal.withInitial(() -> ByteBuffer.allocateDirect(0));
     public static final ThreadLocal<ByteBuffer> BYTE_BUFFER2_TL = ThreadLocal.withInitial(() -> ByteBuffer.allocateDirect(0));
