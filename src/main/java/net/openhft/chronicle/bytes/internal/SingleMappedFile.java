@@ -123,6 +123,25 @@ public class SingleMappedFile extends MappedFile {
      * @param syncMode The synchronization mode to set
      */
     @Override
+    public boolean trySyncUpTo(long position, SyncMode mode) throws IOException {
+        throwExceptionIfClosed();
+        if (position < 0 || position > actualSize())
+            throw new IllegalArgumentException("Sync position outside current file: " + position);
+        if (position == 0 || mode == SyncMode.NONE || readOnly())
+            return true;
+        final ReferenceOwner owner = ReferenceOwner.temporary("mapped-file-sync");
+        store.reserve(owner);
+        try {
+            boolean complete = store.trySyncUpTo(position, mode);
+            if (mode == SyncMode.SYNC)
+                fileChannel.force(false);
+            return complete;
+        } finally {
+            store.release(owner);
+        }
+    }
+
+    @Override
     public void syncMode(SyncMode syncMode) {
         store.syncMode(syncMode);
     }
