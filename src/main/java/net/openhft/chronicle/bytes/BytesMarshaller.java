@@ -153,6 +153,8 @@ public class BytesMarshaller<T> {
                 return new BytesFieldAccess(field);
             if (BytesMarshallable.class.isAssignableFrom(type))
                 return new BytesMarshallableFieldAccess(field);
+            if (type.isEnum())
+                return new EnumFieldAccess(field);
             return new ScalarFieldAccess(field);
         }
 
@@ -216,6 +218,18 @@ public class BytesMarshaller<T> {
                 throws IORuntimeException, BufferUnderflowException, ClosedIllegalStateException, ArithmeticException, IllegalArgumentException, IllegalAccessException {
             @Nullable String s = read.readUtf8();
             field.set(o, ObjectUtils.convertTo(field.getType(), s));
+        }
+    }
+
+    static class EnumFieldAccess extends ScalarFieldAccess {
+        EnumFieldAccess(Field field) {
+            super(field);
+        }
+
+        @Override
+        protected void getValue(Object o, @NotNull BytesOut<?> write) throws IllegalAccessException {
+            Enum<?> value = (Enum<?>) field.get(o);
+            write.writeUtf8(value == null ? null : value.name());
         }
     }
 
