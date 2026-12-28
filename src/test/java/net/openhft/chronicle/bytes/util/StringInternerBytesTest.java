@@ -5,10 +5,20 @@ package net.openhft.chronicle.bytes.util;
 
 import net.openhft.chronicle.bytes.Bytes;
 import net.openhft.chronicle.bytes.BytesTestCommon;
+import net.openhft.chronicle.bytes.BytesUtil;
+import net.openhft.chronicle.bytes.MappedBytes;
 import org.jetbrains.annotations.NotNull;
 import org.junit.Test;
 
+import java.io.File;
+import java.io.IOException;
+import java.util.Random;
+import java.util.function.BiConsumer;
+
+import static java.nio.charset.StandardCharsets.ISO_8859_1;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotSame;
+import static org.junit.Assert.assertSame;
 
 public class StringInternerBytesTest extends BytesTestCommon {
 
@@ -21,5 +31,113 @@ public class StringInternerBytesTest extends BytesTestCommon {
             b.releaseLast();
         }
         assertEquals(89, si.valueCount());
+    }
+
+    private static void withHeapAndDirect(int capacity, BiConsumer<StringInternerBytes, Bytes<?>> check) {
+        for (boolean direct : new boolean[]{false, true}) {
+            StringInternerBytes si = new StringInternerBytes(capacity);
+            Bytes<?> b = direct ? Bytes.allocateElasticDirect(512) : Bytes.allocateElasticOnHeap(512);
+            try {
+                check.accept(si, b);
+            } finally {
+                b.releaseLast();
+            }
+        }
+    }
+
+    @Test
+    public void missMatchesCharArrayConversionForEveryLength() {
+        Random random = new Random(1);
+        withHeapAndDirect(256, (si, b) -> {
+            StringBuilder allBytesExpected = new StringBuilder(256);
+            for (int i = 0; i < 256; i++) {
+                b.writeUnsignedByte(i);
+                allBytesExpected.append((char) i);
+            }
+            String first = si.intern(b, 256);
+            assertEquals(allBytesExpected.toString(), first);
+            assertEquals(0, b.readRemaining());
+            // Looking the same bytes up again must give an equal String. Whether it is the pooled
+            // instance depends on BytesStore.isEqual, which is outside this class.
+            b.readPosition(0);
+            assertEquals(first, si.intern(b, 256));
+
+            for (int length = 0; length <= 300; length++) {
+                b.clear();
+                b.write("pad".getBytes(ISO_8859_1));
+                for (int i = 0; i < length; i++)
+                    b.writeUnsignedByte(random.nextInt(256));
+                b.write("trail".getBytes(ISO_8859_1));
+                b.readPosition(3);
+                String expected = new String(BytesUtil.toCharArray(b, 3, length));
+
+                String actual = si.intern(b, length);
+
+                assertEquals("length " + length, expected, actual);
+                assertEquals("only the interned bytes are consumed", 3L + length, b.readPosition());
+            }
+        });
+    }
+
+    @Test
+    public void emptyValueIsInternedWithoutConsumingInput() {
+        StringInternerBytes si = new StringInternerBytes(16);
+        Bytes<?> b = Bytes.from("abc");
+        try {
+            assertEquals("", si.intern(b, 0));
+            assertEquals("", si.intern(b, 0));
+            assertEquals(3, b.readRemaining());
+        } finally {
+            b.releaseLast();
+        }
+    }
+
+    @Test
+    public void internedStringDoesNotAliasTheSourceBuffer() {
+        withHeapAndDirect(16, (si, b) -> {
+            b.write("ORDER-1".getBytes(ISO_8859_1));
+            String id = si.intern(b, 7);
+            b.clear();
+            b.write("XXXXXXX".getBytes(ISO_8859_1));
+            assertEquals("ORDER-1", id);
+        });
+    }
+
+    @Test
+    public void uniqueValuesAreDistinctStringsAndRepeatsArePooled() {
+        StringInternerBytes si = new StringInternerBytes(1024);
+        Bytes<?> b = Bytes.allocateElasticDirect(64);
+        try {
+            b.write("ORD-0000001".getBytes(ISO_8859_1));
+            String one = si.intern(b, 11);
+            b.clear().write("ORD-0000002".getBytes(ISO_8859_1));
+            String two = si.intern(b, 11);
+            b.clear().write("ORD-0000001".getBytes(ISO_8859_1));
+            String oneAgain = si.intern(b, 11);
+
+            assertEquals("ORD-0000001", one);
+            assertEquals("ORD-0000002", two);
+            assertNotSame(one, two);
+            assertSame(one, oneAgain);
+        } finally {
+            b.releaseLast();
+        }
+    }
+
+    @Test
+    public void internsFromMappedBytes() throws IOException {
+        File file = File.createTempFile("string-interner-bytes", ".dat");
+        file.deleteOnExit();
+        StringInternerBytes si = new StringInternerBytes(16);
+        MappedBytes b = MappedBytes.mappedBytes(file, 64 << 10);
+        try {
+            b.write("MAPPED-ID-42".getBytes(ISO_8859_1));
+            String id = si.intern(b, 12);
+            assertEquals("MAPPED-ID-42", id);
+            b.readPosition(0);
+            assertSame(id, si.intern(b, 12));
+        } finally {
+            b.releaseLast();
+        }
     }
 }
