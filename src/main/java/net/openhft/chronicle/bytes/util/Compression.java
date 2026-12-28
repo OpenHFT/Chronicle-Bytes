@@ -24,18 +24,23 @@ public interface Compression {
 
     /**
      * Compresses {@code uncompressed} into {@code compressed} using the named algorithm.
-     * Unrecognised names cause a fall back to {@link Compressions#Binary} which performs no compression.
      * Supported aliases are {@code "lzw"} and {@code "gzip"}.
+     * Any other non-empty name falls back to {@link Compressions#Binary}, which performs no compression;
+     * that binary fallback requires space for all remaining input bytes and leaves a short destination's
+     * contents and write position unchanged.
      *
-     * @param cs           the algorithm name, must not be {@code null}
+     * @param cs           the algorithm name, must not be {@code null} or empty
      * @param uncompressed the input data to compress
      * @param compressed   the destination buffer for compressed data
+     * @throws IllegalArgumentException       if the algorithm name is empty
      * @throws BufferOverflowException        If there is not enough space in the output buffer.
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way
      */
     static void compress(@NotNull CharSequence cs, @NotNull Bytes<?> uncompressed, @NotNull Bytes<?> compressed)
             throws IllegalStateException, BufferOverflowException {
+        if (cs.length() == 0)
+            throw new IllegalArgumentException("Empty compression name");
         switch (cs.charAt(0)) {
             case 'l':
                 if (StringUtils.isEqual("lzw", cs)) {
@@ -56,22 +61,26 @@ public interface Compression {
     }
 
     /**
-     * Decompresses data using the named algorithm. Alias {@code "!binary"} behaves
-     * the same as {@code "binary"}. Any other unrecognised name results in an
-     * {@link IllegalArgumentException}.
+     * Decompresses data using the named algorithm. Supported names are {@code "binary"},
+     * {@code "!binary"}, {@code "lzw"}, and {@code "gzip"}.
+     * For {@code "binary"} and {@code "!binary"}, the copy requires space for all remaining input
+     * bytes and leaves a short destination's contents and write position unchanged.
+     * An empty name or a name whose first character is not {@code 'b'}, {@code '!'}, {@code 'l'},
+     * or {@code 'g'} throws {@link IllegalArgumentException}. Other unrecognised non-empty names
+     * starting with one of those characters return without reading or writing bytes.
      *
      * @param cs   the algorithm name, must not be {@code null}
      * @param from the input compressed data
      * @param to   the destination for decompressed bytes
      * @throws IORuntimeException             If an I/O error occurs.
-     * @throws IllegalArgumentException       If the algorithm is unsupported.
+     * @throws IllegalArgumentException       If {@code cs} is empty or starts with an unsupported codec prefix character.
      * @throws BufferOverflowException        If there is not enough space in the output buffer.
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way
      */
     static void uncompress(@NotNull CharSequence cs, @NotNull BytesIn<?> from, @NotNull BytesOut<?> to)
             throws IORuntimeException, IllegalArgumentException, IllegalStateException, BufferOverflowException {
-        switch (cs.charAt(0)) {
+        switch (cs.length() == 0 ? 0 : cs.charAt(0)) {
             case 'b':
             case '!':
                 if (StringUtils.isEqual("binary", cs) || StringUtils.isEqual("!binary", cs)) {
@@ -99,12 +108,13 @@ public interface Compression {
      * @param cs    The compression algorithm to be used (e.g. "lzw", "gzip").
      * @param t     The input data.
      * @param bytes A function to read bytes from the input data.
-     * @return The uncompressed data as byte array.
+     * @return The uncompressed data as byte array, or {@code null} if {@code cs} is empty or unrecognised
+     * (without invoking {@code bytes}).
      * @throws IORuntimeException If an I/O error occurs.
      */
     static <T> byte[] uncompress(@NotNull CharSequence cs, T t, @NotNull ThrowingFunction<T, byte[], IORuntimeException> bytes)
             throws IORuntimeException {
-        switch (cs.charAt(0)) {
+        switch (cs.length() == 0 ? 0 : cs.charAt(0)) {
             case 'b':
             case '!':
                 if (StringUtils.isEqual("binary", cs) || StringUtils.isEqual("!binary", cs))
