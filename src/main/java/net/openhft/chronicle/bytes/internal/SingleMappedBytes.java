@@ -147,6 +147,8 @@ public class SingleMappedBytes extends CommonMappedBytes {
         if (writeLimit < limit)
             writeLimit(limit);
 
+        if (limit < readPosition())
+            readPosition(position);
         if (Jvm.isAssertEnabled())
             readLimit(limit);
         else

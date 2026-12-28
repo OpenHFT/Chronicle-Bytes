@@ -158,6 +158,8 @@ public class ChunkedMappedBytes extends CommonMappedBytes {
         if (writeLimit < limit)
             writeLimit(limit);
 
+        if (limit < readPosition())
+            readPosition(position);
         if (Jvm.isAssertEnabled())
             readLimit(limit);
         else
@@ -201,6 +203,7 @@ public class ChunkedMappedBytes extends CommonMappedBytes {
     public Bytes<Void> writeLimit(long limit) throws BufferOverflowException {
         // use the real limit of the byteStore rather than the safe limit to minimise resizing
         if (limit != capacity() && !bytesStore.inside(limit, 0)) {
+            checkWriteLimitPosition(limit);
             acquireNextByteStore0(limit, false);
         }
         return super.writeLimit(limit);

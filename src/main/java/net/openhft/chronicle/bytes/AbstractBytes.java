@@ -447,6 +447,8 @@ public abstract class AbstractBytes<U>
         if (limit < start())
             throw limitLessThanStart(limit);
 
+        if (limit < readPosition())
+            throw new DecoratedBufferUnderflowException("readLimit " + limit + " is below readPosition " + readPosition());
         if (limit > writeLimit())
             throw limitGreaterThanWriteLimit(limit);
 
@@ -552,12 +554,18 @@ public abstract class AbstractBytes<U>
         if (limit < start()) {
             throw writeLimitTooSmall(limit);
         }
+        checkWriteLimitPosition(limit);
         long capacity = capacity();
         if (limit > capacity) {
             throw writeLimitTooBig(limit, capacity);
         }
         this.writeLimit = limit;
         return this;
+    }
+
+    protected final void checkWriteLimitPosition(long limit) {
+        if (limit < writePosition())
+            throw new DecoratedBufferOverflowException("writeLimit " + limit + " is below writePosition " + writePosition());
     }
 
     @NotNull

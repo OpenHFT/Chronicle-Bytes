@@ -60,6 +60,8 @@ public interface StreamingDataOutput<S extends StreamingDataOutput<S>> extends S
      * Sets the maximum writable offset. Attempts to write beyond this limit
      * result in {@link BufferOverflowException}.
      *
+     * Checked Bytes reject a limit below the current write position and preserve both cursors.
+     *
      * @param limit The new write limit. It must be a non-negative number.
      * @return The current StreamingDataOutput instance.
      * @throws BufferOverflowException If the specified limit is less than the current write position.
@@ -1088,8 +1090,16 @@ public interface StreamingDataOutput<S extends StreamingDataOutput<S>> extends S
             throws BufferOverflowException {
         requireNonNegative(position);
         requireNonNegative(length);
-        writeLimit(position + length);
-        writePosition(position);
+        long limit = position + length;
+        if (limit < 0)
+            throw new BufferOverflowException();
+        if (limit < writePosition()) {
+            writePosition(position);
+            writeLimit(limit);
+        } else {
+            writeLimit(limit);
+            writePosition(position);
+        }
     }
 
     /**

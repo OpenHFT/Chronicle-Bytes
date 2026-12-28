@@ -86,12 +86,17 @@ public interface StreamingDataInput<S extends StreamingDataInput<S>> extends Str
     @NotNull
     default S readPositionRemaining(@NonNegative long position, @NonNegative long remaining)
             throws BufferUnderflowException, ClosedIllegalStateException, ThreadingIllegalStateException {
-        readLimit(BytesInternal.checkedReadLimit(start(), position, remaining));
+        long limit = BytesInternal.checkedReadLimit(start(), position, remaining);
+        if (limit < readPosition())
+            return readPosition(position).readLimit(limit);
+        readLimit(limit);
         return readPosition(position);
     }
 
     /**
      * Sets the read limit of this StreamingDataInput.
+     *
+     * Checked Bytes reject a limit below the current read position and preserve both cursors.
      *
      * @param limit the new read limit, must be non-negative
      * @return this StreamingDataInput instance, for chaining
