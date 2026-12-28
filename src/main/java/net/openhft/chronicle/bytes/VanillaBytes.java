@@ -538,6 +538,8 @@ public class VanillaBytes<U>
         ReferenceCountedUtil.throwExceptionIfReleased(bytesStore);
         ReportUnoptimised.reportOnce();
         if (length < 0) throw new IllegalArgumentException();
+        if (length > readRemaining() || length > bytesStore.readRemaining())
+            return false;
 
         if (isDirectMemory() &&
                 bytesStore instanceof VanillaBytes &&
