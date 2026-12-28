@@ -83,6 +83,18 @@ public enum Compressions implements Compression {
          */
         @Override
         public void uncompress(@NotNull BytesIn<?> from, @NotNull BytesOut<?> to) throws IllegalStateException, BufferOverflowException {
+            uncompress(from, to, DEFAULT_MAX_DECOMPRESSED_BYTES);
+        }
+
+        @Override
+        public void uncompress(@NotNull BytesIn<?> from, @NotNull BytesOut<?> to, long maxOutputBytes)
+                throws IllegalStateException, BufferOverflowException {
+            if (maxOutputBytes < 0L) {
+                throw new IllegalArgumentException("maxOutputBytes must be non-negative: " + maxOutputBytes);
+            }
+            if (from.readRemaining() > maxOutputBytes) {
+                throw new IORuntimeException("Decompressed output exceeds maxOutputBytes=" + maxOutputBytes);
+            }
             copy(from, to);
         }
 

@@ -10,6 +10,8 @@ import net.openhft.chronicle.core.io.ClosedIllegalStateException;
 import net.openhft.chronicle.core.io.IORuntimeException;
 import net.openhft.chronicle.core.io.ThreadingIllegalStateException;
 import net.openhft.chronicle.core.util.StringUtils;
+import net.openhft.chronicle.core.Jvm;
+import net.openhft.chronicle.core.annotation.NonNegative;
 import net.openhft.chronicle.core.util.ThrowingFunction;
 import org.jetbrains.annotations.NotNull;
 
@@ -78,28 +80,43 @@ public interface Compression {
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way
      */
+    /**
+     * Default maximum number of uncompressed bytes allowed by bounded decompression helpers,
+     * configurable via {@code -Dbytes.maxDecompressedBytes}.
+     */
+    long DEFAULT_MAX_DECOMPRESSED_BYTES = Math.max(1L, Jvm.getLong("bytes.maxDecompressedBytes", 64L << 20));
+
     static void uncompress(@NotNull CharSequence cs, @NotNull BytesIn<?> from, @NotNull BytesOut<?> to)
+            throws IORuntimeException, IllegalArgumentException, IllegalStateException, BufferOverflowException {
+        uncompress(cs, from, to, DEFAULT_MAX_DECOMPRESSED_BYTES);
+    }
+
+    static void uncompress(@NotNull CharSequence cs, @NotNull BytesIn<?> from, @NotNull BytesOut<?> to, @NonNegative long maxOutputBytes)
             throws IORuntimeException, IllegalArgumentException, IllegalStateException, BufferOverflowException {
         switch (cs.length() == 0 ? 0 : cs.charAt(0)) {
             case 'b':
             case '!':
                 if (StringUtils.isEqual("binary", cs) || StringUtils.isEqual("!binary", cs)) {
-                    Compressions.Binary.uncompress(from, to);
+                    Compressions.Binary.uncompress(from, to, maxOutputBytes);
+                    return;
                 }
                 break;
             case 'l':
                 if (StringUtils.isEqual("lzw", cs)) {
-                    Compressions.LZW.uncompress(from, to);
+                    Compressions.LZW.uncompress(from, to, maxOutputBytes);
+                    return;
                 }
                 break;
             case 'g':
                 if (StringUtils.isEqual("gzip", cs)) {
-                    Compressions.GZIP.uncompress(from, to);
+                    Compressions.GZIP.uncompress(from, to, maxOutputBytes);
+                    return;
                 }
                 break;
             default:
-                throw new IllegalArgumentException("Unsupported compression " + cs);
+                break;
         }
+        throw new IllegalArgumentException("Unsupported compression " + cs);
     }
 
     /**
@@ -184,12 +201,25 @@ public interface Compression {
      */
     default byte[] uncompress(byte[] bytes)
             throws IORuntimeException {
+        return uncompress(bytes, DEFAULT_MAX_DECOMPRESSED_BYTES);
+    }
+
+    default byte[] uncompress(byte[] bytes, @NonNegative long maxOutputBytes)
+            throws IORuntimeException {
+        if (maxOutputBytes < 0L) {
+            throw new IllegalArgumentException("maxOutputBytes must be non-negative: " + maxOutputBytes);
+        }
         @NotNull ByteArrayOutputStream baos = new ByteArrayOutputStream();
         try (InputStream input = decompressingStream(new ByteArrayInputStream(bytes))) {
             byte[] buf = new byte[512];
-            for (int len; (len = input.read(buf)) > 0; )
+            long total = 0L;
+            for (int len; (len = input.read(buf)) > 0; ) {
+                total += len;
+                if (total > maxOutputBytes) {
+                    throw new IORuntimeException("Decompressed output exceeds maxOutputBytes=" + maxOutputBytes);
+                }
                 baos.write(buf, 0, len);
-
+            }
         } catch (IOException e) {
             throw new IORuntimeException(e);
         }
@@ -208,11 +238,31 @@ public interface Compression {
      */
     default void uncompress(@NotNull BytesIn<?> from, @NotNull BytesOut<?> to)
             throws IORuntimeException, IllegalStateException, BufferOverflowException {
-        try (InputStream input = decompressingStream(from.inputStream())) {
-            to.copyFrom(input);
+        uncompress(from, to, DEFAULT_MAX_DECOMPRESSED_BYTES);
+    }
 
+    default void uncompress(@NotNull BytesIn<?> from, @NotNull BytesOut<?> to, @NonNegative long maxOutputBytes)
+            throws IORuntimeException, IllegalStateException, BufferOverflowException {
+        if (maxOutputBytes < 0L) {
+            throw new IllegalArgumentException("maxOutputBytes must be non-negative: " + maxOutputBytes);
+        }
+        long savedWritePos = to.writePosition();
+        try (InputStream input = decompressingStream(from.inputStream())) {
+            byte[] buf = new byte[512];
+            long total = 0L;
+            for (int len; (len = input.read(buf)) > 0; ) {
+                total += len;
+                if (total > maxOutputBytes) {
+                    throw new IORuntimeException("Decompressed output exceeds maxOutputBytes=" + maxOutputBytes);
+                }
+                to.write(buf, 0, len);
+            }
         } catch (IOException e) {
+            to.writePosition(savedWritePos);
             throw new IORuntimeException(e);
+        } catch (RuntimeException e) {
+            to.writePosition(savedWritePos);
+            throw e;
         }
     }
 
