@@ -803,6 +803,7 @@ public interface Bytes<U> extends
      * </pre>
      * <p>
      * This is assumed to be used to print the contents on a best-effort basis. If an Error occurs it will be returned in the String.
+     * An {@code offset} at or beyond {@link #readLimit()} returns an empty String.
      *
      * @param offset    The starting offset within the Bytes object to begin the hexadecimal conversion.
      * @param maxLength Limit the number of bytes to be encoded. If the number of bytes exceeds maxLength,
@@ -815,7 +816,7 @@ public interface Bytes<U> extends
         requireNonNegative(offset);
         requireNonNegative(maxLength);
 
-        final long maxLength2 = Math.min(maxLength, readLimit() - offset);
+        final long maxLength2 = Math.max(0, Math.min(maxLength, readLimit() - offset));
         final String ret = BytesInternal.toHexString(this, offset, maxLength2);
         return maxLength2 < readLimit() - offset ? ret + "... truncated" : ret;
     }
