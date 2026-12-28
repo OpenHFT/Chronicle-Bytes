@@ -5,6 +5,7 @@ package net.openhft.chronicle.bytes.ref;
 
 import net.openhft.chronicle.bytes.*;
 import net.openhft.chronicle.bytes.util.DecoratedBufferOverflowException;
+import net.openhft.chronicle.bytes.util.DecoratedBufferUnderflowException;
 import net.openhft.chronicle.core.annotation.NonNegative;
 import net.openhft.chronicle.core.io.ClosedIllegalStateException;
 import net.openhft.chronicle.core.io.IORuntimeException;
@@ -230,6 +231,18 @@ public class BinaryLongArrayReference extends AbstractReference implements Bytea
         return bytesStore.readVolatileLong(offset + CAPACITY);
     }
 
+    private void checkReadIndex(long index) {
+        long capacity = (length - VALUES) >> SHIFT;
+        if (index < 0 || index >= capacity)
+            throw new DecoratedBufferUnderflowException("index " + index + " outside capacity " + capacity);
+    }
+
+    private void checkWriteIndex(long index) {
+        long capacity = (length - VALUES) >> SHIFT;
+        if (index < 0 || index >= capacity)
+            throw new DecoratedBufferOverflowException("index " + index + " outside capacity " + capacity);
+    }
+
     @Override
     public long getUsed()
             throws IllegalStateException, BufferUnderflowException {
@@ -259,6 +272,7 @@ public class BinaryLongArrayReference extends AbstractReference implements Bytea
     public long getValueAt(@NonNegative long index)
             throws BufferUnderflowException, IllegalStateException {
         throwExceptionIfClosed();
+        checkReadIndex(index);
 
         return bytesStore.readLong(VALUES + offset + (index << SHIFT));
     }
@@ -267,6 +281,7 @@ public class BinaryLongArrayReference extends AbstractReference implements Bytea
     public void setValueAt(@NonNegative long index, long value)
             throws BufferOverflowException, IllegalStateException {
         throwExceptionIfClosedInSetter();
+        checkWriteIndex(index);
 
         bytesStore.writeLong(VALUES + offset + (index << SHIFT), value);
     }
@@ -275,6 +290,7 @@ public class BinaryLongArrayReference extends AbstractReference implements Bytea
     public long getVolatileValueAt(long index)
             throws BufferUnderflowException, IllegalStateException {
         throwExceptionIfClosed();
+        checkReadIndex(index);
 
         return bytesStore.readVolatileLong(VALUES + offset + (index << SHIFT));
     }
@@ -283,6 +299,7 @@ public class BinaryLongArrayReference extends AbstractReference implements Bytea
     public void bindValueAt(@NonNegative long index, @NotNull LongValue value)
             throws IllegalStateException, BufferOverflowException {
         throwExceptionIfClosed();
+        checkWriteIndex(index);
 
         ((BinaryLongReference) value).bytesStore(bytesStore, VALUES + offset + (index << SHIFT), 8);
     }
@@ -291,6 +308,7 @@ public class BinaryLongArrayReference extends AbstractReference implements Bytea
     public void setOrderedValueAt(@NonNegative long index, long value)
             throws BufferOverflowException, IllegalStateException {
         throwExceptionIfClosedInSetter();
+        checkWriteIndex(index);
 
         bytesStore.writeOrderedLong(VALUES + offset + (index << SHIFT), value);
     }
@@ -454,6 +472,7 @@ public class BinaryLongArrayReference extends AbstractReference implements Bytea
     public boolean compareAndSet(@NonNegative long index, long expected, long value)
             throws BufferOverflowException, IllegalStateException {
         throwExceptionIfClosed();
+        checkWriteIndex(index);
 
         if (value == LONG_NOT_COMPLETE && binaryLongArrayReferences != null)
             binaryLongArrayReferences.add(new WeakReference<>(this));
