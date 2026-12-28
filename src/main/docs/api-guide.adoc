@@ -315,6 +315,12 @@ try (Bytes<Void> bytes = Bytes.allocateElasticDirect(256)) {
 }
 ----
 
+=== Strict Decimal Token Parsing
+
+Set `bytes.strictDecimalTokens=true` before initialising Bytes to reject interior signs, duplicate exponent signs, and repeated decimal points in `parseLong`, `parseLongDecimal`, `parseFlexibleLong`, `parseDouble`, `parseFloat`, and positional `parseLong(long)` with `IORuntimeException`.
+Streaming readers discard only the malformed numeric token and leave its separator unread; positional `parseLong(long)` leaves the read position unchanged.
+When the property is unset (the default), existing lenient parsing for persisted numeric text is preserved.
+
 === Error Handling
 
 Chronicle Bytes throws specific exceptions when cursor invariants are violated or
