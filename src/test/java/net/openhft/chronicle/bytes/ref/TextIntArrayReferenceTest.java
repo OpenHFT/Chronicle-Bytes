@@ -12,6 +12,8 @@ import org.junit.Assert;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.junit.Assume.assumeFalse;
 
@@ -149,4 +151,84 @@ public class TextIntArrayReferenceTest extends BytesTestCommon {
             bytes.releaseLast();
         }
     }
+
+    @Test
+    public void setMaxUsedUpdatesUsedNotFirstValue() {
+        Bytes<?> bytes = Bytes.allocateElasticOnHeap(256);
+        TextIntArrayReference.write(bytes, 3);
+        try (TextIntArrayReference array = new TextIntArrayReference()) {
+            array.bytesStore(bytes, 0, TextIntArrayReference.peakLength(bytes, 0));
+            array.setValueAt(0, 42);
+            array.setMaxUsed(2);
+
+            assertEquals(2, array.getUsed());
+            assertEquals(42, array.getValueAt(0));
+            assertTrue(bytes.toString(), bytes.toString().contains(", used: 0000000002, "));
+
+            array.setMaxUsed(1);
+            assertEquals(2, array.getUsed());
+        } finally {
+            bytes.releaseLast();
+        }
+    }
+
+    @Test
+    public void sizeInBytesMatchesWrittenLength() {
+        for (int capacity = 0; capacity <= 4; capacity++) {
+            Bytes<?> bytes = Bytes.allocateElasticOnHeap(256);
+            try (TextIntArrayReference array = new TextIntArrayReference()) {
+                TextIntArrayReference.write(bytes, capacity);
+                long length = TextIntArrayReference.peakLength(bytes, 0);
+                assertEquals(length, bytes.writePosition());
+                assertEquals(length, array.sizeInBytes(capacity));
+
+                array.bytesStore(bytes, 0, array.sizeInBytes(capacity));
+                assertEquals(capacity, array.getCapacity());
+            } finally {
+                bytes.releaseLast();
+            }
+        }
+    }
+
+    @Test
+    public void emptyRecordAcceptsLegacyAndFullBindingLengths() {
+        Bytes<?> bytes = Bytes.allocateElasticOnHeap(256);
+        try (TextIntArrayReference array = new TextIntArrayReference()) {
+            TextIntArrayReference.write(bytes, 0);
+            long length = bytes.writePosition();
+            bytes.writeInt(12345);
+            array.bytesStore(bytes, 0, length - 2);
+            assertEquals(0, array.getCapacity());
+            array.bytesStore(bytes, 0, length);
+            assertEquals(0, array.getCapacity());
+            assertEquals(12345, bytes.readInt(TextIntArrayReference.peakLength(bytes, 0)));
+        } finally {
+            bytes.releaseLast();
+        }
+    }
+
+    @Test
+    public void indexOutsideCapacityIsRejected() {
+        Bytes<?> bytes = Bytes.allocateElasticOnHeap(256);
+        TextIntArrayReference.write(bytes, 3);
+        bytes.append("TAIL");
+        final String before = bytes.toString();
+        try (TextIntArrayReference array = new TextIntArrayReference()) {
+            array.bytesStore(bytes, 0, TextIntArrayReference.peakLength(bytes, 0));
+            array.setValueAt(2, 7);
+            assertEquals(7, array.getValueAt(2));
+            array.setValueAt(2, 0);
+
+            assertThrows(IndexOutOfBoundsException.class, () -> array.setValueAt(3, 7));
+            assertThrows(IndexOutOfBoundsException.class, () -> array.setValueAt(-1, 7));
+            assertThrows(IndexOutOfBoundsException.class, () -> array.getValueAt(3));
+            assertThrows(IndexOutOfBoundsException.class, () -> array.getValueAt(-1));
+            assertThrows(IndexOutOfBoundsException.class, () -> array.setOrderedValueAt(3, 7));
+            assertThrows(IndexOutOfBoundsException.class, () -> array.getVolatileValueAt(3));
+            assertEquals(before, bytes.toString());
+        } finally {
+            bytes.releaseLast();
+        }
+    }
+
 }
