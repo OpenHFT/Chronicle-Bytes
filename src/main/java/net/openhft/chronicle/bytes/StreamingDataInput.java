@@ -996,6 +996,9 @@ public interface StreamingDataInput<S extends StreamingDataInput<S>> extends Str
 
     /**
      * Parses a hexadecimal long value from the input stream.
+     * <p>
+     * Up to sixteen significant hexadecimal digits are accepted, so {@code ffffffffffffffff} is {@code -1}.
+     * A longer number is rejected rather than wrapped.
      *
      * Recognises digits 0 to 9 and letters A to F in either case. Underscores are ignored.
      * A closing bracket or brace remains available to the caller. Other delimiters are consumed.
@@ -1004,11 +1007,13 @@ public interface StreamingDataInput<S extends StreamingDataInput<S>> extends Str
      *
      * @return the parsed long value
      * @throws BufferUnderflowException       If there's not enough data to read
+     * @throws ArithmeticException            If the number has more than sixteen significant hexadecimal digits.
+     *                                        The read position is then left inside the number.
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way
      */
     default long parseHexLong()
-            throws BufferUnderflowException, ClosedIllegalStateException {
+            throws BufferUnderflowException, ArithmeticException, ClosedIllegalStateException {
         return BytesInternal.parseHexLong(this);
     }
 

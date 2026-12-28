@@ -300,6 +300,8 @@ public interface RandomDataInput extends RandomCommon {
 
     /**
      * Parses a long value from a specified offset.
+     * <p>
+     * A number outside {@code [Long.MIN_VALUE, Long.MAX_VALUE]} is rejected rather than wrapped.
      *
      * The absolute reader parses decimal digits without moving the read position. At an offset pointing to
      * {@code "0x10"} it returns zero. The streaming {@link ByteStringParser#parseLong()} recognises that prefix.
@@ -310,11 +312,12 @@ public interface RandomDataInput extends RandomCommon {
      *                                        contains an interior sign or malformed fractional part; the read position
      *                                        is left unchanged.
      * @throws BufferUnderflowException       If the offset is beyond the limits of the byte source.
+     * @throws ArithmeticException            If the number is outside the range of a long.
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way
      */
     default long parseLong(@NonNegative long offset)
-            throws BufferUnderflowException, ClosedIllegalStateException {
+            throws BufferUnderflowException, ArithmeticException, ClosedIllegalStateException {
         return BytesInternal.parseLong(this, offset);
     }
 

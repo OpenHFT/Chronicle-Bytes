@@ -66,4 +66,39 @@ class ParseLongOverflowTest extends BytesTestCommon {
         assertOverflow(direct, "2147483648", Bytes::parseInt);
         assertOverflow(direct, "18446744073709551617", Bytes::parseInt);
     }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void parseLongAtOffsetAcceptsTheFullRange(boolean direct) {
+        assertEquals(Long.MAX_VALUE, parse(direct, "9223372036854775807 ", b -> b.parseLong(0L)));
+        assertEquals(Long.MIN_VALUE, parse(direct, "-9223372036854775808 ", b -> b.parseLong(0L)));
+        assertEquals(Long.MAX_VALUE, parse(direct, "x 0009223372036854775807 ", b -> b.parseLong(2L)));
+        assertEquals(Long.MAX_VALUE, parse(direct, "9_223_372_036_854_775_807 ", b -> b.parseLong(0L)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void parseLongAtOffsetRejectsOverflow(boolean direct) {
+        assertOverflow(direct, "9223372036854775808 ", b -> b.parseLong(0L));
+        assertOverflow(direct, "-9223372036854775809 ", b -> b.parseLong(0L));
+        assertOverflow(direct, "18446744073709551617 ", b -> b.parseLong(0L));
+        assertOverflow(direct, "99999999999999999999 ", b -> b.parseLong(0L));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void parseHexLongAcceptsSixteenDigits(boolean direct) {
+        assertEquals(Long.MAX_VALUE, parse(direct, "7fffffffffffffff", Bytes::parseHexLong));
+        // sixteen hex digits keep their two's complement meaning
+        assertEquals(-1L, parse(direct, "ffffffffffffffff", Bytes::parseHexLong));
+        assertEquals(-1L, parse(direct, "0000ffff_ffff_ffff_ffff", Bytes::parseHexLong));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void parseHexLongRejectsOverflow(boolean direct) {
+        assertOverflow(direct, "1ffffffffffffffff", Bytes::parseHexLong);
+        assertOverflow(direct, "10000000000000000", Bytes::parseHexLong);
+        assertOverflow(direct, "1FFFFFFFFFFFFFFFF", Bytes::parseHexLong);
+    }
 }

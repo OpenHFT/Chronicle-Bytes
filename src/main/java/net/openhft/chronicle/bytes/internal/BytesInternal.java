@@ -3774,11 +3774,11 @@ enum BytesInternal {
         while (in.readRemaining() > 0) {
             int b = in.readUnsignedByte();
             if ((b - ('0' + Integer.MIN_VALUE)) <= 9 + Integer.MIN_VALUE) {
-                num = num * 16 + b - '0';
+                num = shiftInHexDigit(num, b - '0', true);
             } else if ((b - ('A' + Integer.MIN_VALUE)) < 6 + Integer.MIN_VALUE) {
-                num = num * 16 + b - 'A' + 10;
+                num = shiftInHexDigit(num, b - ('A' - 10), true);
             } else if ((b - ('a' + Integer.MIN_VALUE)) < 6 + Integer.MIN_VALUE) {
-                num = num * 16 + b - 'a' + 10;
+                num = shiftInHexDigit(num, b - ('a' - 10), true);
             } else if (b == ']' || b == '}') {
                 in.readSkip(-1);
                 break;
@@ -3799,7 +3799,7 @@ enum BytesInternal {
         while (true) {
             int b = in.peekUnsignedByte(offset++);
             if ((b - ('0' + Integer.MIN_VALUE)) <= 9 + Integer.MIN_VALUE) {
-                num = num * 10 + b - '0';
+                num = appendNegativeDigit(num, b - '0', true);
                 digits = true;
             } else if (b == '-' || b == '+') {
                 if (STRICT_DECIMAL_TOKENS && digits && offset >= 0 && offset < in.readLimit()
@@ -3822,7 +3822,7 @@ enum BytesInternal {
                 break;
             }
         }
-        return negative ? -num : num;
+        return applySign(num, negative, true);
     }
 
     public static boolean skipTo(@NotNull ByteStringParser parser, @NotNull StopCharTester tester)

@@ -333,9 +333,11 @@ when attempts are made to operate on a closed buffer.
   read past the current limits.
 * `ClosedIllegalStateException` indicates a method was called after the buffer
   was released.
-* `ArithmeticException` is thrown by `parseLong()`, `parseLongDecimal()` and
-  `parseInt()` when the text is outside the range of the result type, for example
-  `9223372036854775808`. The value is never wrapped.
+* `ArithmeticException` is thrown by `parseLong()`, `parseLong(offset)`,
+  `parseLongDecimal()`, `parseInt()` and `parseHexLong()` when the text is outside
+  the range of the result type, for example `9223372036854775808`. The value is
+  never wrapped. `parseHexLong()` accepts up to sixteen significant digits, so
+  `ffffffffffffffff` is `-1`.
 
 Always check capacities and use try-with-resources for off-heap buffers to ensure
 they are closed properly.
