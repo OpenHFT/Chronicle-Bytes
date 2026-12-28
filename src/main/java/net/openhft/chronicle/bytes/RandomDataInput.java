@@ -301,6 +301,9 @@ public interface RandomDataInput extends RandomCommon {
     /**
      * Parses a long value from a specified offset.
      *
+     * The absolute reader parses decimal digits without moving the read position. At an offset pointing to
+     * {@code "0x10"} it returns zero. The streaming {@link ByteStringParser#parseLong()} recognises that prefix.
+     *
      * @param offset the location from where the long value is read.
      * @return the parsed long value.
      * @throws BufferUnderflowException       If the offset is beyond the limits of the byte source.

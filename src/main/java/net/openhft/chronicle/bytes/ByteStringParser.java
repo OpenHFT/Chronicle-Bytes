@@ -215,7 +215,10 @@ public interface ByteStringParser<B extends ByteStringParser<B>> extends Streami
     }
 
     /**
-     * Parses text from the byte string as a long integer. The terminating character is consumed.
+     * Reads a decimal integer, or a hexadecimal integer beginning with {@code 0x}.
+     * A closing bracket or brace immediately after integer digits stays unread. Other terminating characters
+     * are consumed. If a decimal point is encountered, the reader skips the fractional digits and consumes
+     * their terminator, including a closing bracket or brace.
      *
      * @return the parsed long.
      * @throws BufferUnderflowException       If there is insufficient data.
@@ -234,6 +237,7 @@ public interface ByteStringParser<B extends ByteStringParser<B>> extends Streami
      * Scientific-notation exponent accumulation saturates at {@code long} magnitude without wrapping and scale
      * arithmetic is checked, so an out-of-range exponent throws {@link IORuntimeException} for a non-zero mantissa
      * while a zero mantissa returns {@code 0}.
+     * Input with no digits, including empty input or a sign alone, gives 0 with {@link #lastNumberHadDigits()} false.
      *
      * @return the parsed long.
      * @throws IORuntimeException             If the parsed value corresponds to a fractional number or to a number outside the long's range.
@@ -263,6 +267,8 @@ public interface ByteStringParser<B extends ByteStringParser<B>> extends Streami
     /**
      * Parses text from the byte string as a double-precision floating-point number. The terminating character is consumed.
      * The number of decimal places can be retrieved with {@code lastDecimalPlaces()}.
+     * {@code NaN} and {@code Infinity} must be followed by a character that is not a letter or digit; any other text,
+     * such as {@code No}, is not a number. At least one byte is consumed when any input remains.
      *
      * @return the parsed double, or -0.0 if there were no digits.
      * @throws BufferUnderflowException       If there is insufficient data.

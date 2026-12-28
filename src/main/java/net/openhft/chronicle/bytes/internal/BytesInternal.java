@@ -3064,10 +3064,13 @@ enum BytesInternal {
         int sign = 1;
         int decimalPlaces = Integer.MIN_VALUE;
         boolean digits = false;
-        int ch;
-        do {
+        // -1 when there is no input, which is not a number, as for parseLong
+        int ch = -1;
+        while (in.readRemaining() > 0) {
             ch = in.rawReadByte() & 0xFF;
-        } while (ch == ' ' && in.readRemaining() > 0);
+            if (ch != ' ')
+                break;
+        }
 
         try {
             switch (ch) {
@@ -3087,12 +3090,12 @@ enum BytesInternal {
                     if (compareRest(in, INFINITY))
                         throw new IORuntimeException("Expected flexible long, but got: -Infinity");
                     sign = -1;
-                    ch = in.rawReadByte();
+                    ch = in.readRemaining() > 0 ? in.rawReadByte() : -1;
                     break;
                 case '+':
                     if (compareRest(in, INFINITY))
                         throw new IORuntimeException("Expected flexible long, but got: +Infinity");
-                    ch = in.rawReadByte();
+                    ch = in.readRemaining() > 0 ? in.rawReadByte() : -1;
                     break;
                 default:
                     // Do nothing
@@ -3327,13 +3330,12 @@ enum BytesInternal {
                 case 'N':
                     if (compareRest(in, NAN))
                         return Double.NaN;
-
-                    return Double.NaN;
+                    // not a number: the loop below consumes the letter and returns -0.0
+                    break;
                 case 'I':
                     if (compareRest(in, INFINITY))
                         return Double.POSITIVE_INFINITY;
-
-                    return Double.NaN;
+                    break;
                 case '-':
                     negative = true;
                     in.readSkip(1);
@@ -3471,6 +3473,10 @@ enum BytesInternal {
         }
     }
 
+    /**
+     * Consumes a matching special number and its first delimiter, if present. A letter or digit
+     * immediately following the spelling makes it a different token. A mismatch restores the cursor.
+     */
     static boolean compareRest(@NotNull StreamingDataInput in, @NotNull String s)
             throws BufferUnderflowException, ClosedIllegalStateException {
         if (s.length() > in.readRemaining())
@@ -3487,8 +3493,6 @@ enum BytesInternal {
             in.readPosition(position);
             return false;
         }
-        while (Character.isWhitespace(ch) && ch >= ' ')
-            ch = in.readUnsignedByte();
         return true;
     }
 
@@ -3616,9 +3620,9 @@ enum BytesInternal {
             int b = in.readUnsignedByte();
             if ((b - ('0' + Integer.MIN_VALUE)) <= 9 + Integer.MIN_VALUE) {
                 num = num * 16 + b - '0';
-            } else if ((b - ('A' + Integer.MIN_VALUE)) <= 6 + Integer.MIN_VALUE) {
+            } else if ((b - ('A' + Integer.MIN_VALUE)) < 6 + Integer.MIN_VALUE) {
                 num = num * 16 + b - 'A' + 10;
-            } else if ((b - ('a' + Integer.MIN_VALUE)) <= 6 + Integer.MIN_VALUE) {
+            } else if ((b - ('a' + Integer.MIN_VALUE)) < 6 + Integer.MIN_VALUE) {
                 num = num * 16 + b - 'a' + 10;
             } else if (b == ']' || b == '}') {
                 in.readSkip(-1);
