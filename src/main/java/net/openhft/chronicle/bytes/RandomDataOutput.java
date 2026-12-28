@@ -731,6 +731,17 @@ public interface RandomDataOutput<R extends RandomDataOutput<R>> extends RandomC
      */
     double addAndGetDouble(@NonNegative long offset, double adding) throws ClosedIllegalStateException;
 
+    /**
+     * Writes the decimal text of {@code mantissa * 10^-exponent} at {@code writePosition} without moving the write
+     * position, and returns the number of bytes written.
+     * <p>
+     * The room is checked before writing, for the worst-case width of {@code 21 + |exponent|} bytes: if that does not
+     * fit below {@code writeLimit()} (or the store's allocation), nothing is written and a
+     * {@link BufferOverflowException} is thrown, even when the actual text would have fitted.
+     *
+     * @throws BufferOverflowException       If the worst-case width does not fit
+     * @throws UnsupportedOperationException If this implementation does not support it
+     */
     default long appendAndReturnLength(long writePosition, boolean negative, long mantissa, int exponent, boolean append0) {
         throw new UnsupportedOperationException();
     }

@@ -168,6 +168,14 @@ public class NativeBytes<U>
     @Override
     protected void writeCheckOffset(final @NonNegative long offset, final @NonNegative long adding)
             throws BufferOverflowException, ClosedIllegalStateException, ThreadingIllegalStateException {
+        final long writeEnd = offset + adding;
+        if (writeEnd > writeLimit && offset >= bytesStore.start() && writeEnd >= bytesStore.start())
+            throwBeyondWriteLimit(adding, writeEnd);
+        checkCapacity(offset, adding);
+    }
+
+    private void checkCapacity(final @NonNegative long offset, final @NonNegative long adding)
+            throws BufferOverflowException, ClosedIllegalStateException, ThreadingIllegalStateException {
         if (offset >= bytesStore.start() && offset + adding >= bytesStore.start()) {
             final long writeEnd = offset + adding;
             // Always resize if we are backed by a SingletonEmptyByteStore as this is shared and does not provide all functionality
@@ -218,7 +226,7 @@ public class NativeBytes<U>
 
         if (desiredCapacity < 0) throw new IllegalArgumentException();
         assert DISABLE_SINGLE_THREADED_CHECK || threadSafetyCheck(true);
-        writeCheckOffset(desiredCapacity, 0);
+        checkCapacity(desiredCapacity, 0);
     }
 
     private void checkResize(@NonNegative final long endOfBuffer)

@@ -144,6 +144,8 @@ public abstract class AbstractBytes<U>
         if (from < 0 || to < 0 || length < 0) throw new IllegalArgumentException();
         if (length == 0) return;
         assert DISABLE_SINGLE_THREADED_CHECK || threadSafetyCheck(true);
+        if (length > writeLimit() - to)
+            throw new DecoratedBufferOverflowException("move to " + to + " of " + length + " bytes exceeds writeLimit " + writeLimit());
         long start = start();
         ensureCapacity(Math.addExact(to, length));
         bytesStore.move(from - start, to - start, length);
@@ -362,6 +364,8 @@ public abstract class AbstractBytes<U>
     }
 
     private void appendLong(long value) throws ClosedIllegalStateException, ThreadingIllegalStateException {
+        if (writeLimit() - writePosition() < 21)
+            requireWriteRemaining(appendedLength(value < 0, Math.abs(value), 0, false));
         ensureCapacity(writePosition() + 21);
         long length = bytesStore().appendAndReturnLength(writePosition(), value < 0, Math.abs(value), 0, false);
         writeSkip(length);
@@ -401,13 +405,17 @@ public abstract class AbstractBytes<U>
      */
     @Override
     public void append(boolean negative, long mantissa, int exponent) throws ClosedIllegalStateException, ThreadingIllegalStateException {
-        ensureCapacity(writePosition() + BytesInternal.digitsForExponent(exponent));
+        final int maxLength = BytesInternal.digitsForExponent(exponent);
+        if (writeLimit() - writePosition() < maxLength)
+            requireWriteRemaining(appendedLength(negative, mantissa, exponent, fpAppend0()));
+        ensureCapacity(writePosition() + maxLength);
         long length = bytesStore().appendAndReturnLength(writePosition(), negative, mantissa, exponent, fpAppend0());
         writeSkip(length);
     }
 
     @Override
     public long appendAndReturnLength(long writePosition, boolean negative, long mantissa, int exponent, boolean append0) {
+        writeCheckOffset(writePosition, BytesInternal.digitsForExponent(exponent));
         return bytesStore().appendAndReturnLength(writePosition, negative, mantissa, exponent, append0);
     }
 
@@ -1000,9 +1008,11 @@ public abstract class AbstractBytes<U>
                 throw new IllegalArgumentException();
             throw new BufferUnderflowException();
         }
-        if (position + bs.readRemaining() > writeLimit)
+        final long readRemaining = bs.readRemaining();
+        final long prefix = UnsafeMemory.INSTANCE.stopBitLength(readRemaining);
+        if (readRemaining > writeLimit - position || prefix > writeLimit - position - readRemaining)
             throw new BufferOverflowException();
-        ensureCapacity(position + bs.readRemaining());
+        ensureCapacity(position + readRemaining + prefix);
         return bytesStore.write8bit(position, bs);
     }
 
@@ -1022,6 +1032,43 @@ public abstract class AbstractBytes<U>
         ensureCapacity(position + size);
         writeCheckOffset(position, size);
         return bytesStore.write8bit(position, s, start, length);
+    }
+
+    /**
+     * Rejects a relative write of {@code length} bytes at {@link #writePosition()} that would pass
+     * {@link #writeLimit()}. Callers that copy into the store before moving the write position call this first, so a
+     * rejected write leaves the bytes after the limit and the write position unchanged.
+     */
+    void requireWriteRemaining(@NonNegative long length)
+            throws DecoratedBufferOverflowException {
+        if (BYTES_BOUNDS_UNCHECKED)
+            return;
+        final long writePosition = writePosition();
+        final long writeLimit = writeLimit();
+        if (length > writeLimit - writePosition)
+            throw new DecoratedBufferOverflowException(
+                    String.format("Cannot write %d bytes at writePosition %d beyond writeLimit %d", length, writePosition, writeLimit));
+    }
+
+    /**
+     * Returns the number of bytes {@link BytesStore#appendAndReturnLength(long, boolean, long, int, boolean)} writes
+     * for these arguments, without writing them. Mirrors the digit loop of the store implementations.
+     */
+    static long appendedLength(boolean negative, long mantissa, int exponent, boolean append0) {
+        long length = negative ? 1 : 0;
+        if (exponent <= 0) {
+            if (append0)
+                length += 2;
+            length -= exponent;
+            exponent = -1;
+        }
+        do {
+            mantissa /= 10;
+            length++;
+            if (--exponent == 0)
+                length++;
+        } while (mantissa > 0 || exponent >= 0);
+        return length;
     }
 
     protected void writeCheckOffset(@NonNegative long offset, @NonNegative long adding)
@@ -1453,7 +1500,7 @@ public abstract class AbstractBytes<U>
     public long addressForWritePosition()
             throws BufferOverflowException, ClosedIllegalStateException {
         final long offset = writePosition();
-        writeCheckOffset(offset, isElastic() ? Math.min(64, capacity() - offset) : 0);
+        writeCheckOffset(offset, isElastic() ? Math.max(0, Math.min(64, writeLimit() - offset)) : 0);
         return bytesStore.addressForWrite(offset);
     }
 
@@ -1496,6 +1543,7 @@ public abstract class AbstractBytes<U>
             throws BufferOverflowException, ClosedIllegalStateException, ThreadingIllegalStateException {
         requireNonNegative(position);
         requireNonNegative(size);
+        writeCheckOffset(position, size);
         ensureCapacity(Math.addExact(position, size));
         bytesStore.nativeWrite(address, position, size);
     }

@@ -4,6 +4,7 @@
 package net.openhft.chronicle.bytes.internal;
 
 import net.openhft.chronicle.bytes.*;
+import net.openhft.chronicle.bytes.util.DecoratedBufferOverflowException;
 import net.openhft.chronicle.core.Jvm;
 import net.openhft.chronicle.core.Memory;
 import net.openhft.chronicle.core.OS;
@@ -166,13 +167,28 @@ public abstract class CommonMappedBytes extends MappedBytes {
         return BytesInternal.read8bit(this);
     }
 
+    /**
+     * Returns the write position a {@code writeSkip(bytesToSkip)} would move to, rejecting a forward skip that ends
+     * past {@code writeLimit()} (or overflows). The mapped overrides only map the first 128 bytes of a skip, so
+     * {@code writeCheckOffset} alone does not bound where the skip ends.
+     */
+    static long writeSkipEnd(final MappedBytes bytes, final long bytesToSkip) throws BufferOverflowException {
+        final long wp = bytes.writePosition();
+        final long end = wp + bytesToSkip;
+        if (bytesToSkip > 0 && (end > bytes.writeLimit() || end < wp))
+            throw new DecoratedBufferOverflowException(
+                    String.format("writeSkip failed. Offset: %d + skipping %d > writeLimit: %d", wp, bytesToSkip, bytes.writeLimit()));
+        return end;
+    }
+
     @Override
     public @NotNull Bytes<Void> writeSkip(long bytesToSkip)
             throws BufferOverflowException, ClosedIllegalStateException, ThreadingIllegalStateException {
+        final long end = writeSkipEnd(this, bytesToSkip);
         // only check up to 128 bytes are real.
         writeCheckOffset(writePosition(), Math.min(128, bytesToSkip));
         // the rest can be lazily allocated.
-        uncheckedWritePosition(writePosition() + bytesToSkip);
+        uncheckedWritePosition(end);
         return this;
     }
 

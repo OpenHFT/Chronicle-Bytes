@@ -833,12 +833,14 @@ public interface BytesStore<B extends BytesStore<B, U>, U>
 
     /**
      * Moves a sequence of bytes within this BytesStore from the source to destination index.
+     * On a {@link Bytes}, the destination must also end at or before {@link Bytes#writeLimit()}.
      *
      * @param from   the index of the first byte to be moved
      * @param to     the index where the first byte should be moved to
      * @param length the number of bytes to be moved
      * @throws BufferUnderflowException       If {@code [from, from + length)} is not inside the memory of this store
-     * @throws BufferOverflowException        If {@code [to, to + length)} is not inside the memory of this store
+     * @throws BufferOverflowException        If {@code [to, to + length)} is not inside the memory of this store,
+     *                                        or, on a {@link Bytes}, extends past {@link Bytes#writeLimit()}
      * @throws ArithmeticException            If the move would result in an index overflow
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way.

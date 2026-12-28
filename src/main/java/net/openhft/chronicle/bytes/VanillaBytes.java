@@ -307,6 +307,7 @@ public class VanillaBytes<U>
 
         if (offset > str.length() - length)
             throw new IllegalArgumentException("offset=" + offset + " + length=" + length + " > str.length =" + str.length());
+        writeCheckOffset(position, length);
         ensureCapacity(Math.addExact(writePosition(), (long) length));
 
         for (int i = 0; i < length; i++) {
@@ -424,6 +425,8 @@ public class VanillaBytes<U>
 
     @NotNull
     private VanillaBytes<U> write0(@NotNull BytesStore<?, ?> bytes, @NonNegative long offset, long length) throws ClosedIllegalStateException, ThreadingIllegalStateException {
+        // The store-level copy below does not check writeLimit, so reject the whole copy before writing anything.
+        requireWriteRemaining(length);
         ensureCapacity(writePosition() + length);
         //! Both direct branches copy from the source's current store at the given offset. The source's chunk for the
         //! offset is acquired first, as optimisedWrite and NativeBytesStore.write do, so a mapped source whose cursor sits
@@ -654,6 +657,8 @@ public class VanillaBytes<U>
     public Bytes<U> appendUtf8(char[] chars, @NonNegative int offset, @NonNegative int length)
             throws BufferOverflowException, ClosedIllegalStateException, BufferUnderflowException, IllegalArgumentException, ThreadingIllegalStateException {
         long actualUTF8Length = AppendableUtil.findUtf8Length(chars, offset, length);
+        // The native fast path writes every byte before moving writePosition, so check writeLimit first.
+        requireWriteRemaining(actualUTF8Length);
         ensureCapacity(writePosition() + actualUTF8Length);
         if (bytesStore instanceof NativeBytesStore) {
             @Nullable NativeBytesStore nbs = (NativeBytesStore) this.bytesStore;

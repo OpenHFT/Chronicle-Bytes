@@ -160,10 +160,11 @@ public class SingleMappedBytes extends CommonMappedBytes {
     @Override
     public @NotNull Bytes<Void> writeSkip(long bytesToSkip)
             throws BufferOverflowException, IllegalStateException {
+        final long end = writeSkipEnd(this, bytesToSkip);
         // only check up to 128 bytes are real.
         writeCheckOffset(writePosition(), Math.min(128, bytesToSkip));
         // the rest can be lazily allocated.
-        uncheckedWritePosition(writePosition() + bytesToSkip);
+        uncheckedWritePosition(end);
         return this;
     }
 
@@ -229,9 +230,12 @@ public class SingleMappedBytes extends CommonMappedBytes {
     public Bytes<Void> write(@NotNull BytesStore<?, ?> bytes) throws BufferOverflowException, IllegalStateException {
         assert bytes != this : "you should not write to yourself !";
 
-        long length = bytes.readRemaining();
-        bytesStore.write(writePosition(), bytes);
-        writeSkip(length);
+        final long length = bytes.readRemaining();
+        final long wp = writePosition();
+        // check before copying so nothing past writeLimit() is overwritten when the write is rejected.
+        writeCheckOffset(wp, length);
+        bytesStore.write(wp, bytes);
+        uncheckedWritePosition(wp + length);
         return this;
     }
 }

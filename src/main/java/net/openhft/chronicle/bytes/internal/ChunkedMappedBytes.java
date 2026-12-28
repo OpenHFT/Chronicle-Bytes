@@ -65,9 +65,9 @@ public class ChunkedMappedBytes extends CommonMappedBytes {
         if (offset > byteArray.length - length)
             throw new ArrayIndexOutOfBoundsException("bytes.length=" + byteArray.length + ", " + "length=" + length + ", offset=" + offset);
 
-        if (length > writeRemaining())
+        if (offsetInRDO > writeLimit - length)
             throw new DecoratedBufferOverflowException(
-                    String.format("write failed. Length: %d > writeRemaining: %d", length, writeRemaining()));
+                    String.format("write failed. offset: %d + length: %d > writeLimit: %d", offsetInRDO, length, writeLimit));
 
         int remaining = length;
 
@@ -113,9 +113,9 @@ public class ChunkedMappedBytes extends CommonMappedBytes {
 
         long wp = writeOffset;
 
-        if (length > writeRemaining())
+        if (writeOffset > writeLimit - length)
             throw new DecoratedBufferOverflowException(
-                    String.format("write failed. Length: %d > writeRemaining: %d", length, writeRemaining()));
+                    String.format("write failed. End of write: %d + %d > writeLimit: %d", writeOffset, length, writeLimit));
 
         long remaining = length;
 
@@ -377,7 +377,7 @@ public class ChunkedMappedBytes extends CommonMappedBytes {
             throws BufferOverflowException, ClosedIllegalStateException, ThreadingIllegalStateException {
 
         throwExceptionIfClosed();
-        if (offset + adding < start() || offset > mappedFile.capacity() - adding)
+        if (offset + adding < start() || offset > Math.min(writeLimit, mappedFile.capacity()) - adding)
             throw writeBufferOverflowException0(offset);
         BytesStore<?, ?> bytesStore = this.bytesStore;
         if (adding > 0 && !bytesStore.inside(offset, checkSize0(adding))) {
@@ -415,10 +415,11 @@ public class ChunkedMappedBytes extends CommonMappedBytes {
     @Override
     public @NotNull Bytes<Void> writeSkip(long bytesToSkip)
             throws BufferOverflowException, ClosedIllegalStateException, ThreadingIllegalStateException {
+        final long end = writeSkipEnd(this, bytesToSkip);
         // only check up to 128 bytes are real.
         writeCheckOffset(writePosition(), Math.min(128, bytesToSkip));
         // the rest can be lazily allocated.
-        uncheckedWritePosition(writePosition() + bytesToSkip);
+        uncheckedWritePosition(end);
         return this;
     }
 
@@ -666,7 +667,8 @@ public class ChunkedMappedBytes extends CommonMappedBytes {
         requireNonNull(chars);
         throwExceptionIfClosed();
 
-        if (writePosition() < 0 || writePosition() > capacity() - 1L + length)
+        // each char encodes to at least one byte, so this bounds the ASCII fast path, which writes unchecked.
+        if (writePosition() < 0 || length > writeLimit() - writePosition())
             throw writeBufferOverflowException0(writePosition());
         int i;
         ascii:
