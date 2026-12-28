@@ -6,6 +6,7 @@ package net.openhft.chronicle.bytes.ref;
 import net.openhft.chronicle.bytes.Bytes;
 import net.openhft.chronicle.bytes.BytesStore;
 import net.openhft.chronicle.bytes.util.DecoratedBufferOverflowException;
+import net.openhft.chronicle.core.Jvm;
 import net.openhft.chronicle.core.OS;
 import net.openhft.chronicle.core.annotation.NonNegative;
 import net.openhft.chronicle.core.io.ClosedIllegalStateException;
@@ -15,6 +16,8 @@ import org.jetbrains.annotations.NotNull;
 
 import java.nio.BufferOverflowException;
 import java.nio.BufferUnderflowException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 
 import static java.nio.charset.StandardCharsets.ISO_8859_1;
 
@@ -43,8 +46,24 @@ public class TextLongArrayReference extends AbstractReference implements Byteabl
     private static final int VALUES = USED + DIGITS + SECTION3.length;
     private static final int VALUE_SIZE = DIGITS + SEP.length;
     private static final int LOCK_OFFSET = 10;
-    private static final int FALS = 'f' | ('a' << 8) | ('l' << 16) | ('s' << 24);
-    private static final int TRU = ' ' | ('t' << 8) | ('r' << 16) | ('u' << 24);
+    private static final int[] UNLOCKED_WORD = {
+            nativeWord('f', 'a', 'l', 's'),
+            nativeWord(' ', 'f', 'a', 'l'),
+            nativeWord(':', ' ', 'f', 'a'),
+            nativeWord('d', ':', ' ', 'f')
+    };
+    private static final int[] LOCKED_WORD = {
+            nativeWord(' ', 't', 'r', 'u'),
+            nativeWord(' ', ' ', 't', 'r'),
+            nativeWord(':', ' ', ' ', 't'),
+            nativeWord('d', ':', ' ', ' ')
+    };
+
+    private static int nativeWord(char c0, char c1, char c2, char c3) {
+        return ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN
+                ? (c0 | (c1 << 8) | (c2 << 16) | (c3 << 24))
+                : ((c0 << 24) | (c1 << 16) | (c2 << 8) | c3);
+    }
 
     private long length = VALUES;
 
@@ -128,6 +147,42 @@ public class TextLongArrayReference extends AbstractReference implements Byteabl
         }
     }
 
+    private int lockMisalignment(long lockPos) {
+        if (bytesStore.isDirectMemory())
+            return (int) (bytesStore.addressForRead(lockPos) & 3);
+        Object underlying = bytesStore.underlyingObject();
+        int base = Jvm.arrayByteBaseOffset();
+        if (underlying instanceof ByteBuffer)
+            base += ((ByteBuffer) underlying).arrayOffset();
+        return (int) ((base + lockPos) & 3);
+    }
+
+    private boolean tryLock() {
+        long lockPos = LOCK_OFFSET + offset;
+        int shift = Jvm.isArm() ? lockMisalignment(lockPos) : 0;
+        if (!bytesStore.compareAndSwapInt(lockPos - shift, UNLOCKED_WORD[shift], LOCKED_WORD[shift]))
+            return false;
+        if (shift >= 3)
+            bytesStore.writeByte(offset + 11, (byte) 't');
+        if (shift >= 2)
+            bytesStore.writeByte(offset + 12, (byte) 'r');
+        if (shift >= 1)
+            bytesStore.writeByte(offset + 13, (byte) 'u');
+        return true;
+    }
+
+    private void unlock() {
+        long lockPos = LOCK_OFFSET + offset;
+        int shift = Jvm.isArm() ? lockMisalignment(lockPos) : 0;
+        if (shift >= 3)
+            bytesStore.writeByte(offset + 11, (byte) 'a');
+        if (shift >= 2)
+            bytesStore.writeByte(offset + 12, (byte) 'l');
+        if (shift >= 1)
+            bytesStore.writeByte(offset + 13, (byte) 's');
+        bytesStore.writeOrderedInt(lockPos - shift, UNLOCKED_WORD[shift]);
+    }
+
     /**
      * Raises the {@code used} metadata field to {@code usedAtLeast} without modifying array elements;
      * smaller values leave it unchanged.
@@ -139,7 +194,7 @@ public class TextLongArrayReference extends AbstractReference implements Byteabl
             checkUsedForWrite(usedAtLeast, getCapacity());
         try {
             while (true) {
-                if (!bytesStore.compareAndSwapInt(LOCK_OFFSET + offset, FALS, TRU))
+                if (!tryLock())
                     continue;
                 try {
                     if (getUsed() < usedAtLeast) {
@@ -147,7 +202,7 @@ public class TextLongArrayReference extends AbstractReference implements Byteabl
                     }
                     return;
                 } finally {
-                    bytesStore.writeInt(LOCK_OFFSET + offset, FALS);
+                    unlock();
                 }
             }
         } catch (NullPointerException e) {
@@ -242,7 +297,7 @@ public class TextLongArrayReference extends AbstractReference implements Byteabl
     public boolean compareAndSet(@NonNegative long index, long expected, long value)
             throws IllegalStateException {
         try {
-            if (!bytesStore.compareAndSwapInt(LOCK_OFFSET + offset, FALS, TRU))
+            if (!tryLock())
                 return false;
             boolean ret = false;
             try {
@@ -252,7 +307,7 @@ public class TextLongArrayReference extends AbstractReference implements Byteabl
                 }
                 return ret;
             } finally {
-                bytesStore.writeInt(LOCK_OFFSET + offset, FALS);
+                unlock();
             }
         } catch (NullPointerException e) {
             throwExceptionIfClosed();

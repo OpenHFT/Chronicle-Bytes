@@ -66,7 +66,6 @@ public class TextIntArrayReferenceTest extends BytesTestCommon {
 
     @Test
     public void testCompareAndSetIndex1() {
-        assumeFalse(Jvm.isArm());
         Bytes<?> bytes = Bytes.allocateDirect(256);
         try (TextIntArrayReference ref = new TextIntArrayReference()) {
             TextIntArrayReference.write(bytes, 3);

@@ -159,7 +159,16 @@ public class HeapBytesStore<U>
     @Override
     public boolean compareAndSwapInt(@NonNegative long offset, int expected, int value) {
         try {
-            return memory.compareAndSwapInt(realUnderlyingObject, dataOffset + offset, expected, value);
+            long pos = dataOffset + offset;
+            if (memory.safeAlignedInt(pos))
+                return memory.compareAndSwapInt(realUnderlyingObject, pos, expected, value);
+            Object target = requireNonNull(realUnderlyingObject);
+            synchronized (target) {
+                if (memory.readVolatileInt(target, pos) != expected)
+                    return false;
+                memory.writeVolatileInt(target, pos, value);
+                return true;
+            }
         } catch (NullPointerException ifReleased) {
             throwExceptionIfReleased();
             throw ifReleased;
@@ -180,8 +189,16 @@ public class HeapBytesStore<U>
     @Override
     public boolean compareAndSwapLong(@NonNegative long offset, long expected, long value) {
         try {
-            return memory.compareAndSwapLong(
-                    realUnderlyingObject, dataOffset + offset, expected, value);
+            long pos = dataOffset + offset;
+            if (memory.safeAlignedLong(pos))
+                return memory.compareAndSwapLong(realUnderlyingObject, pos, expected, value);
+            Object target = requireNonNull(realUnderlyingObject);
+            synchronized (target) {
+                if (memory.readVolatileLong(target, pos) != expected)
+                    return false;
+                memory.writeVolatileLong(target, pos, value);
+                return true;
+            }
         } catch (NullPointerException ifReleased) {
             throwExceptionIfReleased();
             throw ifReleased;
