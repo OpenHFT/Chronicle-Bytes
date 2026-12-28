@@ -6,14 +6,89 @@ package net.openhft.chronicle.bytes.ref;
 import net.openhft.chronicle.bytes.Bytes;
 import net.openhft.chronicle.bytes.BytesMarshallable;
 import net.openhft.chronicle.bytes.BytesTestCommon;
+import net.openhft.chronicle.bytes.BytesStore;
 import net.openhft.chronicle.bytes.NativeBytes;
 import net.openhft.chronicle.core.Jvm;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assume.assumeFalse;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 public class BinaryIntArrayReferenceTest extends BytesTestCommon {
+    @Test
+    public void finalElementBindsAtItsFourByteWidth() {
+        Bytes<?> bytes = Bytes.allocateDirect(32);
+        try (BinaryIntArrayReference array = new BinaryIntArrayReference();
+             BinaryIntReference value = new BinaryIntReference()) {
+            bytes.writeLong(12345);
+            BinaryIntArrayReference.write(bytes, 2);
+            array.bytesStore(bytes, 8, 24);
+            array.setValueAt(0, 17);
+            array.bindValueAt(1, value);
+            value.setValue(42);
+            assertEquals(17, array.getValueAt(0));
+            assertEquals(42, array.getValueAt(1));
+            assertEquals(12345, bytes.readLong(0));
+        } finally {
+            bytes.releaseLast();
+        }
+    }
+
+    @Test
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    public void usedHeaderReadsTheFullLong() {
+        long capacity = (1L << 32) + 17;
+        long used = capacity - 1;
+        long length = 16 + capacity * Integer.BYTES;
+        BytesStore store = mock(BytesStore.class);
+        when(store.bytesStore()).thenReturn(store);
+        when(store.capacity()).thenReturn(length);
+        when(store.readLong(0)).thenReturn(capacity);
+        when(store.readVolatileLong(8)).thenReturn(used);
+        when(store.readVolatileInt(8)).thenReturn((int) used);
+        try (BinaryIntArrayReference array = new BinaryIntArrayReference()) {
+            array.bytesStore(store, 0, length);
+            assertEquals(capacity, array.getCapacity());
+            assertEquals(used, array.getUsed());
+        }
+    }
+
+    @Test
+    public void writerValidatesCapacityBeforeEmittingAHeader() {
+        Bytes<?> sink = mock(Bytes.class);
+        assertThrows(IllegalArgumentException.class, () -> BinaryIntArrayReference.write(sink, -1));
+        assertThrows(IllegalArgumentException.class, () -> BinaryIntArrayReference.lazyWrite(sink, -1));
+        verify(sink, never()).writeLong(anyLong());
+    }
+
+    @Test
+    public void invalidUnboundCapacityPreservesThePreviousSize() {
+        try (BinaryIntArrayReference array = new BinaryIntArrayReference(4)) {
+            assertThrows(IllegalArgumentException.class, () -> array.capacity(-1));
+            assertEquals(4, array.getCapacity());
+            assertEquals(16, array.sizeInBytes(0));
+        }
+    }
+
+    @Test
+    public void emptyArrayHeaderCanBeReopened() {
+        Bytes<?> bytes = Bytes.allocateDirect(16);
+        try (BinaryIntArrayReference array = new BinaryIntArrayReference()) {
+            BinaryIntArrayReference.write(bytes, 0);
+            array.bytesStore(bytes, 0, 16);
+            assertEquals(0, array.getCapacity());
+            assertEquals(0, array.getUsed());
+        } finally {
+            bytes.releaseLast();
+        }
+    }
+
     @Test
     public void getSetValues() {
         final int length = 128 * 4 + 2 * 8;
