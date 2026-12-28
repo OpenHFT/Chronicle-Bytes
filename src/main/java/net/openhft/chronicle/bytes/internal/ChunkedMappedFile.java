@@ -17,12 +17,16 @@ import org.jetbrains.annotations.Nullable;
 import java.io.File;
 import java.io.IOException;
 import java.io.RandomAccessFile;
+import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.nio.BufferOverflowException;
 import java.nio.BufferUnderflowException;
 import java.nio.channels.ClosedByInterruptException;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileChannel.MapMode;
 import java.nio.channels.FileLock;
+import java.nio.channels.spi.AbstractInterruptibleChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -38,6 +42,10 @@ import static net.openhft.chronicle.core.util.Longs.*;
  */
 @SuppressWarnings("restriction")
 public class ChunkedMappedFile extends MappedFile {
+    private static final String INACCESSIBLE_OBJECT_EXCEPTION_CLASS =
+            "java.lang.reflect.InaccessibleObjectException";
+    private static volatile boolean interruptCloseDisableEncapsulated;
+
     @NotNull
     private final RandomAccessFile raf;
     private final FileChannel fileChannel;
@@ -78,7 +86,75 @@ public class ChunkedMappedFile extends MappedFile {
         this.overlapSize = OS.mapAlign(overlapSize, pageSize);
         this.pageSize = pageSize;
 
-        Jvm.doNotCloseOnInterrupt(getClass(), this.fileChannel);
+        disableCloseOnInterrupt(getClass(), this.fileChannel);
+    }
+
+    static void disableCloseOnInterrupt(@NotNull final Class<?> callerClass,
+                                        @NotNull final FileChannel fc) {
+        if (!Jvm.isJava9Plus()) {
+            Jvm.doNotCloseOnInterrupt(callerClass, fc);
+            return;
+        }
+        if (interruptCloseDisableEncapsulated) {
+            return;
+        }
+        try {
+            final Field interruptorField =
+                    AbstractInterruptibleChannel.class.getDeclaredField("interruptor");
+            Jvm.setAccessible(interruptorField);
+            interruptorField.get(fc);
+            Jvm.doNotCloseOnInterrupt(callerClass, fc);
+        } catch (IllegalAccessException e) {
+            if (!trySetChannelUninterruptible(fc)) {
+                handleInterruptDisableFailure(callerClass, e);
+            }
+        } catch (NoSuchFieldException | RuntimeException | AssertionError e) {
+            handleInterruptDisableFailure(callerClass, e);
+        }
+    }
+
+    private static boolean trySetChannelUninterruptible(@NotNull final FileChannel fc) {
+        try {
+            final Method method = fc.getClass().getMethod("setUninterruptible");
+            Jvm.setAccessible(method);
+            method.invoke(fc);
+            return true;
+        } catch (InvocationTargetException e) {
+            final Throwable target = e.getTargetException();
+            throw Jvm.rethrow(target != null ? target : e);
+        } catch (NoSuchMethodException | IllegalAccessException | RuntimeException | AssertionError e) {
+            return false;
+        }
+    }
+
+    static void handleInterruptDisableFailure(@NotNull final Class<?> callerClass,
+                                              @NotNull final Throwable failure) {
+        if (isModuleEncapsulationFailure(failure)) {
+            if (!interruptCloseDisableEncapsulated) {
+                interruptCloseDisableEncapsulated = true;
+                Jvm.debug().on(callerClass, "Couldn't disable close on interrupt", failure);
+            }
+            return;
+        }
+        Jvm.warn().on(callerClass, "Couldn't disable close on interrupt", failure);
+    }
+
+    static boolean isModuleEncapsulationFailure(@Nullable final Throwable failure) {
+        for (Throwable cur = failure; cur != null; cur = cur.getCause()) {
+            if (cur instanceof IllegalAccessException
+                    || INACCESSIBLE_OBJECT_EXCEPTION_CLASS.equals(cur.getClass().getName())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static boolean isInterruptCloseDisableEncapsulated() {
+        return interruptCloseDisableEncapsulated;
+    }
+
+    static void resetInterruptCloseDisableEncapsulatedForTesting() {
+        interruptCloseDisableEncapsulated = false;
     }
 
     private void validateArgs(long chunkSize, long overlapSize, int pageSize, long capacity) {
