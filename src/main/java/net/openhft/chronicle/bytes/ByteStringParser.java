@@ -28,6 +28,10 @@ public interface ByteStringParser<B extends ByteStringParser<B>> extends Streami
     /**
      * Creates a new {@code Reader} from the byte string, assuming the byte string is
      * ISO-8859-1 encoded.
+     * The reader shares this parser's read position and borrows its storage.
+     * Keep the backing bytes alive until reading is complete, then release your reference.
+     * Closing the reader leaves the reference count unchanged.
+     * Operations on a reader whose backing bytes have been released throw {@link ClosedIllegalStateException}.
      *
      * @return a new {@code Reader} instance that can be used to read the bytes as characters.
      */
