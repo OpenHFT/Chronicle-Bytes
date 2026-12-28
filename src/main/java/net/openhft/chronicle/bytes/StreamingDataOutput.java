@@ -1090,9 +1090,14 @@ public interface StreamingDataOutput<S extends StreamingDataOutput<S>> extends S
             throws BufferOverflowException {
         requireNonNegative(position);
         requireNonNegative(length);
-        long limit = position + length;
-        if (limit < 0)
-            throw new BufferOverflowException();
+        long limit;
+        try {
+            limit = Math.addExact(position, length);
+        } catch (ArithmeticException e) {
+            BufferOverflowException boe = new BufferOverflowException();
+            boe.initCause(e);
+            throw boe;
+        }
         if (limit < writePosition()) {
             writePosition(position);
             writeLimit(limit);
