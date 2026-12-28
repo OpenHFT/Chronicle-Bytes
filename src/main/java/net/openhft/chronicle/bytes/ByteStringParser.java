@@ -205,13 +205,14 @@ public interface ByteStringParser<B extends ByteStringParser<B>> extends Streami
      *
      * @return the parsed integer.
      * @throws BufferUnderflowException       If there is insufficient data.
-     * @throws ArithmeticException            If a numeric overflow occurs.
+     * @throws ArithmeticException            If the number is outside the range of an int, including when it is
+     *                                        outside the range of a long.
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way.
      */
     default int parseInt()
             throws BufferUnderflowException, ArithmeticException, ClosedIllegalStateException, ThreadingIllegalStateException {
-        return Maths.toInt32(BytesInternal.parseLong(this));
+        return Maths.toInt32(BytesInternal.parseLong(this, true));
     }
 
     /**
@@ -219,15 +220,21 @@ public interface ByteStringParser<B extends ByteStringParser<B>> extends Streami
      * A closing bracket or brace immediately after integer digits stays unread. Other terminating characters
      * are consumed. If a decimal point is encountered, the reader skips the fractional digits and consumes
      * their terminator, including a closing bracket or brace.
+     * <p>
+     * A number outside {@code [Long.MIN_VALUE, Long.MAX_VALUE]} is rejected rather than wrapped.
+     * A {@code 0x} prefixed number may have up to sixteen significant hexadecimal digits, so
+     * {@code 0xFFFFFFFFFFFFFFFF} is {@code -1}.
      *
      * @return the parsed long.
      * @throws BufferUnderflowException       If there is insufficient data.
+     * @throws ArithmeticException            If the number is outside the range of a long. The read position is then
+     *                                        left inside the number.
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way.
      */
     default long parseLong()
-            throws BufferUnderflowException, ClosedIllegalStateException, ThreadingIllegalStateException {
-        return BytesInternal.parseLong(this);
+            throws BufferUnderflowException, ArithmeticException, ClosedIllegalStateException, ThreadingIllegalStateException {
+        return BytesInternal.parseLong(this, true);
     }
 
     /**
@@ -286,6 +293,7 @@ public interface ByteStringParser<B extends ByteStringParser<B>> extends Streami
      *
      * @return the significant digits as a long.
      * @throws BufferUnderflowException       If there is insufficient data.
+     * @throws ArithmeticException            If the significant digits are outside the range of a long.
      * @throws ClosedIllegalStateException    If the resource has been released or closed.
      * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way.
      */
