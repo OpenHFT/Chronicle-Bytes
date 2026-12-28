@@ -6,6 +6,7 @@ package net.openhft.chronicle.bytes.util;
 import net.openhft.chronicle.bytes.BinaryWireCode;
 import net.openhft.chronicle.bytes.Bytes;
 import net.openhft.chronicle.bytes.BytesOut;
+import net.openhft.chronicle.bytes.HexDumpBytes;
 import net.openhft.chronicle.core.UnsafeMemory;
 import net.openhft.chronicle.core.annotation.NonNegative;
 import org.jetbrains.annotations.NotNull;
@@ -68,7 +69,7 @@ public enum BinaryLengthLength {
          */
         @Override
         public void writeLength(@NotNull Bytes<?> bytes, @NonNegative long positionReturnedFromInitialise, @NonNegative long end) {
-            long length = (end - positionReturnedFromInitialise - 1) & MASK;
+            long length = payloadLength(bytes, positionReturnedFromInitialise, end, 1);
             if (length >= 1 << 8)
                 throw invalidLength(length);
             bytes.writeByte(positionReturnedFromInitialise, (byte) length);
@@ -114,7 +115,7 @@ public enum BinaryLengthLength {
          */
         @Override
         public void writeLength(@NotNull Bytes<?> bytes, @NonNegative long positionReturnedFromInitialise, @NonNegative long end) {
-            final long length = (end - positionReturnedFromInitialise - 2) & MASK;
+            final long length = payloadLength(bytes, positionReturnedFromInitialise, end, 2);
             if (length >= 1 << 16)
                 throw invalidLength(length);
             bytes.writeShort(positionReturnedFromInitialise, (short) length);
@@ -156,11 +157,11 @@ public enum BinaryLengthLength {
          * @param bytes                          the bytes to update
          * @param positionReturnedFromInitialise the offset returned by {@link #initialise(BytesOut)}
          * @param end                            the absolute end of the data
-         * @throws IllegalStateException if the length exceeds the 32-bit range
+         * @throws IllegalStateException if the payload length is negative or exceeds {@link Integer#MAX_VALUE} bytes
          */
         @Override
         public void writeLength(@NotNull Bytes<?> bytes, @NonNegative long positionReturnedFromInitialise, @NonNegative long end) {
-            final long length = (end - positionReturnedFromInitialise - 4) & MASK;
+            final long length = payloadLength(bytes, positionReturnedFromInitialise, end, 4);
             if (length >= 1L << 31)
                 throw invalidLength(length);
             bytes.writeOrderedInt(positionReturnedFromInitialise, (int) length);
@@ -168,7 +169,16 @@ public enum BinaryLengthLength {
         }
     };
 
-    static final long MASK = 0xFFFFFFFFL;
+    private static long payloadLength(Bytes<?> bytes, long position, long end, int width) {
+        // HexDumpBytes combines the binary offset and the display cursor in its positions.
+        if (bytes instanceof HexDumpBytes) {
+            position &= HexDumpBytes.MASK;
+            end &= HexDumpBytes.MASK;
+        }
+        if (position < 0 || end < position || end - position < width)
+            throw new IllegalStateException("Invalid length prefix positions");
+        return end - position - width;
+    }
 
     /**
      * Constructs an IllegalStateException for an invalid length.

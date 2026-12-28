@@ -15,7 +15,7 @@ public interface StopCharTester {
 
     /**
      * Tests if the provided character should be regarded as a stop character during a string parsing operation.
-     * The specific logic for this determination can be defined per use case.
+     * When the UTF-8 parser reads a four-byte character, it passes the complete Unicode code point.
      *
      * <p>
      * Note: For safety reasons, a character of value 0 should either return true (i.e., be considered a stop character)

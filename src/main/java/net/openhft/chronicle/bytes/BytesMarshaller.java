@@ -4,6 +4,7 @@
 package net.openhft.chronicle.bytes;
 
 import net.openhft.chronicle.bytes.internal.BytesInternal;
+import net.openhft.chronicle.bytes.util.DecoratedBufferUnderflowException;
 import net.openhft.chronicle.core.Jvm;
 import net.openhft.chronicle.core.Maths;
 import net.openhft.chronicle.core.io.*;
@@ -279,6 +280,8 @@ public class BytesMarshaller<T> {
                 return;
             }
             int length = Maths.toUInt31(stopBit);
+            if (length > read.readRemaining())
+                throw new DecoratedBufferUnderflowException("Payload length " + length + " exceeds remaining bytes " + read.readRemaining());
             @NotNull Bytes<?> bs;
             if (bytes == null) {
                 bs = Bytes.allocateElasticOnHeap(length);

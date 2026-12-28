@@ -124,11 +124,14 @@ public enum AppendableUtil {
     /**
      * Reads 8-bit characters from {@code bytes} appending each to
      * {@code appendable} until {@code tester} signals a stop or the input ends.
+     * An empty input leaves the destination untouched and does not call the tester.
      */
     public static void read8bitAndAppend(@NotNull StreamingDataInput bytes,
                                          @NotNull StringBuilder appendable,
                                          @NotNull StopCharsTester tester)
             throws ClosedIllegalStateException {
+        if (bytes.readRemaining() <= 0)
+            return;
         while (true) {
             int c = bytes.readUnsignedByte();
             if (tester.isStopChar(c, bytes.peekUnsignedByte()))
@@ -157,11 +160,14 @@ public enum AppendableUtil {
     /**
      * Reads UTF-8 characters from {@code bytes} and appends them to
      * {@code appendable} until {@code tester} signals a stop or the input ends.
+     * An empty input leaves the destination untouched and does not call the tester.
      */
     public static void readUtf8AndAppend(@NotNull StreamingDataInput bytes,
                                          @NotNull Appendable appendable,
                                          @NotNull StopCharsTester tester)
             throws BufferUnderflowException, IOException, ClosedIllegalStateException {
+        if (bytes.readRemaining() <= 0)
+            return;
         while (true) {
             int c = bytes.readUnsignedByte();
             // If the character read is a multi-byte UTF-8 character, rewind and break the loop.
@@ -209,6 +215,8 @@ public enum AppendableUtil {
                 case 12:
                 case 13: {
                     /* 110x xxxx 10xx xxxx */
+                    if (BytesInternal.REJECT_OVERLONG_UTF8 && c < 0xC2)
+                        throw newUTFDataFormatException(c);
                     int char2 = bytes.readUnsignedByte();
                     if ((char2 & 0xC0) != 0x80)
                         throw newUTFDataFormatException(char2);
@@ -226,7 +234,7 @@ public enum AppendableUtil {
                     int char2 = bytes.readUnsignedByte();
                     int char3 = bytes.readUnsignedByte();
 
-                    if (((char2 & 0xC0) != 0x80))
+                    if (((char2 & 0xC0) != 0x80) || (BytesInternal.REJECT_OVERLONG_UTF8 && c == 0xE0 && char2 < 0xA0))
                         throw newUTFDataFormatException(char2);
                     if ((char3 & 0xC0) != 0x80)
                         throw newUTFDataFormatException(char3);
@@ -236,6 +244,20 @@ public enum AppendableUtil {
                     if (tester.isStopChar(c3, bytes.peekUnsignedByte()))
                         return;
                     appendable.append((char) c3);
+                    break;
+                }
+
+                // A 4-byte UTF-8 character (1111 0xxx 10xx xxxx 10xx xxxx 10xx xxxx) is a surrogate pair.
+                case 15: {
+                    int char2 = bytes.readUnsignedByte();
+                    int char3 = bytes.readUnsignedByte();
+                    int char4 = bytes.readUnsignedByte();
+                    int cp = BytesInternal.decodeUtf8Supplementary(c, char2, char3, char4);
+                    if (cp < 0)
+                        throw newUTFDataFormatException(c);
+                    if (tester.isStopChar(cp, bytes.peekUnsignedByte()))
+                        return;
+                    BytesInternal.appendSupplementary(appendable, cp);
                     break;
                 }
 
