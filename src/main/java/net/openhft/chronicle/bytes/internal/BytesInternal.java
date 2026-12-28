@@ -4195,6 +4195,144 @@ enum BytesInternal {
         return bytesStore;
     }
 
+    public static void appendFixedPoint(@NotNull ByteStringAppender<?> out, long unscaled, int scale)
+            throws BufferOverflowException, IllegalArgumentException, ClosedIllegalStateException, ThreadingIllegalStateException {
+        if (scale < 0 || scale > 18) {
+            throw new IllegalArgumentException("Unsupported decimal scale: " + scale);
+        }
+        if (unscaled == 0L) {
+            out.append('0');
+            return;
+        }
+        if (scale == 0) {
+            out.append(unscaled);
+            return;
+        }
+        if (unscaled == Long.MIN_VALUE) {
+            String literal = Long.toString(Long.MIN_VALUE);
+            int digitsStart = 1;
+            int totalDigits = literal.length() - digitsStart;
+            out.append('-');
+            if (totalDigits <= scale) {
+                out.append("0.");
+                for (int i = totalDigits; i < scale; i++) {
+                    out.append('0');
+                }
+                int end = literal.length();
+                while (end > digitsStart && literal.charAt(end - 1) == '0') {
+                    end--;
+                }
+                for (int i = digitsStart; i < end; i++) {
+                    out.append(literal.charAt(i));
+                }
+            } else {
+                int split = digitsStart + (totalDigits - scale);
+                for (int i = digitsStart; i < split; i++) {
+                    out.append(literal.charAt(i));
+                }
+                int end = literal.length();
+                while (end > split && literal.charAt(end - 1) == '0') {
+                    end--;
+                }
+                if (end > split) {
+                    out.append('.');
+                    for (int i = split; i < end; i++) {
+                        out.append(literal.charAt(i));
+                    }
+                }
+            }
+            return;
+        }
+        long abs = unscaled;
+        if (abs < 0L) {
+            out.append('-');
+            abs = -abs;
+        }
+        long factor = 1L;
+        for (int i = 0; i < scale; i++) {
+            factor *= 10L;
+        }
+        long whole = abs / factor;
+        long frac = abs % factor;
+        out.append(whole);
+        if (frac == 0L) {
+            return;
+        }
+        out.append('.');
+        long divisor = factor / 10L;
+        while (frac > 0L) {
+            long digit = frac / divisor;
+            out.append((char) ('0' + digit));
+            frac -= digit * divisor;
+            divisor /= 10L;
+        }
+    }
+
+    public static long parseScaledLongStrict(@NotNull ByteStringParser<?> in,
+                                             @NotNull StopCharTester tester,
+                                             int scale)
+            throws IllegalArgumentException, ClosedIllegalStateException, ThreadingIllegalStateException {
+        if (scale < 0 || scale > 18) {
+            throw new IllegalArgumentException("Unsupported decimal scale: " + scale);
+        }
+        long pos = in.readPosition();
+        long lim = in.readLimit();
+        if (pos >= lim) {
+            throw new IllegalArgumentException("Empty fixed-point decimal token");
+        }
+        boolean negative = false;
+        int first = in.readUnsignedByte();
+        if (tester.isStopChar(first)) {
+            in.readPosition(in.readPosition() - 1L);
+            throw new IllegalArgumentException("Empty fixed-point decimal token");
+        }
+        if (first == '-') {
+            negative = true;
+        } else if (first != '+') {
+            in.readPosition(pos);
+        }
+        boolean seenDigit = false;
+        boolean seenDot = false;
+        int fracDigits = 0;
+        long magnitude = 0L;
+        long negLimit = negative ? Long.MIN_VALUE : -Long.MAX_VALUE;
+        while (in.readRemaining() > 0) {
+            int b = in.readUnsignedByte();
+            if (tester.isStopChar(b)) {
+                in.readPosition(in.readPosition() - 1L);
+                break;
+            }
+            if (b >= '0' && b <= '9') {
+                seenDigit = true;
+                int d = b - '0';
+                if (seenDot) {
+                    fracDigits++;
+                    if (fracDigits > scale) {
+                        throw new IllegalArgumentException("Fractional precision exceeds scale " + scale);
+                    }
+                }
+                if (magnitude < (negLimit + d) / 10L) {
+                    throw new IllegalArgumentException("Fixed-point decimal overflows int64");
+                }
+                magnitude = magnitude * 10L - d;
+            } else if (b == '.' && !seenDot) {
+                seenDot = true;
+            } else {
+                throw new IllegalArgumentException("Invalid character in fixed-point decimal: '" + (char) b + "'");
+            }
+        }
+        if (!seenDigit) {
+            throw new IllegalArgumentException("Fixed-point decimal contains no digits");
+        }
+        for (int i = fracDigits; i < scale; i++) {
+            if (magnitude < negLimit / 10L) {
+                throw new IllegalArgumentException("Scaled fixed-point decimal overflows int64");
+            }
+            magnitude *= 10L;
+        }
+        return negative ? magnitude : -magnitude;
+    }
+
     @SuppressWarnings("unchecked")
     public static <T> T uncheckedCast(Object o) {
         return (T) o;

@@ -340,4 +340,31 @@ public interface ByteStringParser<B extends ByteStringParser<B>> extends Streami
             throws ArithmeticException, ClosedIllegalStateException, ThreadingIllegalStateException {
         return new BigDecimal(parseUtf8(StopCharTesters.NUMBER_END));
     }
+
+    /**
+     * Parses a strict ASCII decimal token (optional sign, digits, optional fractional part) up to the next
+     * stop character and returns an exact fixed-point value scaled by {@code 10^scale} without IEEE-754 loss.
+     *
+     * @param tester stop condition terminating the token
+     * @param scale  non-negative target decimal scale (0..18)
+     * @return unscaled {@code long} equal to {@code parsed * 10^scale}
+     * @throws IllegalArgumentException       If the token is malformed, empty, or overflows {@code long}.
+     * @throws ClosedIllegalStateException    If the resource has been released or closed.
+     * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way.
+     */
+    default long parseScaledLongStrict(@NotNull StopCharTester tester, int scale)
+            throws IllegalArgumentException, ClosedIllegalStateException, ThreadingIllegalStateException {
+        return BytesInternal.parseScaledLongStrict(this, tester, scale);
+    }
+
+    /**
+     * Parses a strict ASCII decimal token using {@link StopCharTesters#NUMBER_END}.
+     *
+     * @param scale non-negative target decimal scale (0..18)
+     * @return unscaled {@code long} equal to {@code parsed * 10^scale}
+     */
+    default long parseScaledLongStrict(int scale)
+            throws IllegalArgumentException, ClosedIllegalStateException, ThreadingIllegalStateException {
+        return parseScaledLongStrict(StopCharTesters.NUMBER_END, scale);
+    }
 }

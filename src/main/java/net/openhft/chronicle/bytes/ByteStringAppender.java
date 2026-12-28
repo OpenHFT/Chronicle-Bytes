@@ -459,4 +459,23 @@ public interface ByteStringAppender<B extends ByteStringAppender<B>> extends Str
         append(bigDecimal.toString());
         return (B) this;
     }
+
+    /**
+     * Appends an exact base-10 fixed-point decimal representation of {@code unscaled * 10^-scale}
+     * without allocating or rounding through IEEE-754 {@code double}.
+     *
+     * @param unscaled unscaled mantissa (including negative values and {@link Long#MIN_VALUE})
+     * @param scale    non-negative decimal scale
+     * @return this
+     * @throws BufferOverflowException        If the relative append operation exceeds capacity.
+     * @throws IllegalArgumentException       If {@code scale < 0}.
+     * @throws ClosedIllegalStateException    If the resource has been released or closed.
+     * @throws ThreadingIllegalStateException If this resource was accessed by multiple threads in an unsafe way.
+     */
+    @NotNull
+    default B appendFixedPoint(long unscaled, @NonNegative int scale)
+            throws BufferOverflowException, IllegalArgumentException, ClosedIllegalStateException, ThreadingIllegalStateException {
+        BytesInternal.appendFixedPoint(this, unscaled, scale);
+        return (B) this;
+    }
 }
