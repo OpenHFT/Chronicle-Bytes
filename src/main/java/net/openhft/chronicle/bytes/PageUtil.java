@@ -8,9 +8,12 @@ import net.openhft.chronicle.core.OS;
 import net.openhft.chronicle.core.annotation.Positive;
 import org.jetbrains.annotations.NotNull;
 
+import java.io.BufferedReader;
+import java.io.FileInputStream;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Paths;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -47,8 +50,16 @@ public final class PageUtil {
     }
 
     static List<String> readMountInfo(String path) {
-        try {
-            return Files.readAllLines(Paths.get(path));
+        // Use FileInputStream rather than Files.readAllLines (which opens an InterruptibleChannel)
+        // so first class init on an interrupted thread does not throw ClosedByInterruptException,
+        // clear the interrupt flag, or permanently cache an empty hugetlbfs table.
+        List<String> lines = new ArrayList<>();
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(new FileInputStream(path), StandardCharsets.UTF_8))) {
+            for (String line; (line = reader.readLine()) != null; ) {
+                lines.add(line);
+            }
+            return lines;
         } catch (IOException e) {
             Jvm.warn().on(PageUtil.class, format("Error reading ''{0}'': {1}", path, e.getMessage()), e);
             return Collections.emptyList();

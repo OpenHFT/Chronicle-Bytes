@@ -57,6 +57,25 @@ class PageUtilTest {
         assertEquals(lines, result);
     }
 
+    @Test
+    void readMountInfoSucceedsWhenThreadIsInterrupted() throws Exception {
+        File file = Files.createTempFile("mountinfo-interrupted", "file").toFile();
+        file.deleteOnExit();
+        List<String> lines = asList(
+                "133 162 253:2 / /home rw,relatime shared:74 - xfs /dev/mapper/rl-home rw",
+                "1110 162 0:61 / /mnt/huge rw,relatime shared:591 - hugetlbfs nodev rw,pagesize=2M,size=68719476");
+        Files.write(file.toPath(), lines);
+
+        Thread.currentThread().interrupt();
+        try {
+            List<String> result = PageUtil.readMountInfo(file.getAbsolutePath());
+            assertEquals(lines, result);
+            assertTrue(Thread.currentThread().isInterrupted(), "interrupt flag must be preserved");
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
     @CsvSource(delimiter = '|',
             value = {
                     "hugetlbfs nodev rw,seclabel,pagesize=512K,size=68719476|524288",
